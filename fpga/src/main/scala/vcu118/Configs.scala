@@ -66,6 +66,25 @@ class RocketVCU118Config extends Config(
 )
 // DOC include end: AbstractVCU118 and Rocket
 
+// Saturn V128D128 prototype builds for area comparison.
+// Three variants: vanilla (FP64+FP32+FP16), no-FP64, no-FP32 (FP16-only).
+// Use synth-only flow to produce post_synth.dcp + hierarchical
+// utilization.txt; do NOT run place&route (no bitstream needed).
+class REFV128D128RocketVCU118Config extends Config(
+  new WithFPGAFrequency(50) ++          // Saturn at lower clock for area-only synth
+  new WithVCU118Tweaks ++
+  new chipyard.REFV128D128RocketConfig)
+
+class REFV128D128RocketNoFP64VCU118Config extends Config(
+  new WithFPGAFrequency(50) ++
+  new WithVCU118Tweaks ++
+  new chipyard.REFV128D128RocketNoFP64Config)
+
+class REFV128D128RocketNoFP32VCU118Config extends Config(
+  new WithFPGAFrequency(50) ++
+  new WithVCU118Tweaks ++
+  new chipyard.REFV128D128RocketNoFP32Config)
+
 class BoomVCU118Config extends Config(
   new WithFPGAFrequency(50) ++
   new WithVCU118Tweaks ++
