@@ -179,7 +179,8 @@ if run_step "1"; then
     fi
 
     # create conda-lock only environment to be used in this section.
-    # done with cloning base then installing conda lock to speed up dependency solving.
+    # Pin Python to match the lockfiles; conda-lock's vendored dependencies
+    # require legacy stdlib modules removed in newer Python versions.
     CONDA_LOCK_ENV_PATH=$CYDIR/.conda-lock-env
 
     # check if directories already exist
