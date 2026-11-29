@@ -34,3 +34,7 @@ class FireSimXpurtFsDualSaturnOneGemminiConfig extends Config(
   new WithDefaultFireSimBridges ++ new WithFireSimConfigTweaks ++ new chipyard.XpurtFsDualSaturnOneGemminiConfig)
 class FireSimXpurtFsDualConfig extends Config(
   new WithDefaultFireSimBridges ++ new WithFireSimConfigTweaks ++ new chipyard.XpurtFsDualConfig)
+class FireSimXpurtFsSbusSram1MConfig extends Config(
+  new WithDefaultFireSimBridges ++ new WithFireSimConfigTweaks ++ new chipyard.XpurtFsSbusSram1MConfig)
+class FireSimXpurtFsShuttleTcm1MConfig extends Config(
+  new WithDefaultFireSimBridges ++ new WithFireSimConfigTweaks ++ new chipyard.XpurtFsShuttleTcm1MConfig)

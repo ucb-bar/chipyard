@@ -281,3 +281,23 @@ class XpurtFsDualConfig extends Config(
   new chipyard.config.WithSystemBusWidth(128) ++
   new freechips.rocketchip.rocket.WithNHugeCores(2) ++
   new chipyard.config.AbstractConfig)
+
+// ---------------------------------------------------------------------------
+// Global on-chip SRAM (SoC agent priority 1, the "global scratchpad" lever).
+// Gemmini's own use_tl_ext_mem (unifiedMemConfig) needs the SoC to instantiate and wire the
+// external spad (Radiance-style), so this uses a plain 1 MiB, 4-bank TileLink SRAM on the
+// system bus at 0x70000000 (the Shuttle TCM address, so buffer placement code is shared):
+// Saturn/Rocket reach it through the L1, Gemmini mvin/mvout through its DMA, both without DRAM.
+class XpurtFsSbusSram1MConfig extends Config(
+  new testchipip.soc.WithSbusScratchpad(base = 0x70000000L, size = 1L << 20, banks = 4) ++
+  new XpurtFsBaseConfig)
+
+// Shuttle + Saturn + 1 MiB TCM + Gemmini 16x16 (TCM size requested >= 1 MiB).
+class XpurtFsShuttleTcm1MConfig extends Config(
+  new gemmini.DefaultGemminiConfig(XpurtFsGemmini.g16) ++
+  new saturn.shuttle.WithShuttleVectorUnit(256, 128, XpurtFsVec.ref) ++
+  new chipyard.config.WithSystemBusWidth(128) ++
+  new shuttle.common.WithTCM(size = 1L << 20) ++
+  new shuttle.common.WithShuttleTileBeatBytes(16) ++
+  new shuttle.common.WithNShuttleCores(1) ++
+  new chipyard.config.AbstractConfig)
