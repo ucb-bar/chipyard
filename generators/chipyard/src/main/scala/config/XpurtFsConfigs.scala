@@ -86,7 +86,65 @@ class XpurtFsG16UnifiedMemConfig extends Config(
   new chipyard.config.AbstractConfig)
 
 // Mixed precision: int8 Gemmini (chipConfig, 16x16 WS) + bf16 Gemmini (8x8)
-// sharing one scratchpad. Copy of upstream gemmini.DualGemminiConfig (opcodes custom3 /
+// sharing one scratchpad. Upstream gemmini.SharedSyncReadMem leaves the ExtMemIO handshakes
+// undriven (FIRRTL init check fails); this copy drives them: requests always accepted (reads
+// stall only on a same-cycle write), read_resp.valid one cycle after an accepted read.
+class XpurtSharedSyncReadMem(nSharers: Int, depth: Int, mask_len: Int, data_len: Int) extends Module {
+  val io = IO(new Bundle {
+    val in = Vec(nSharers, Flipped(new ExtMemIO()))
+  })
+  val mem = SyncReadMem(depth, Vec(mask_len, UInt(data_len.W)))
+  val wens = io.in.map(_.write_req.valid)
+  val wen = wens.reduce(_||_)
+  val waddr = Mux1H(wens, io.in.map(_.write_req.bits.addr))
+  val wmask = Mux1H(wens, io.in.map(_.write_req.bits.mask))
+  val wdata = Mux1H(wens, io.in.map(_.write_req.bits.data))
+  val rens = io.in.map(_.read_req.valid)
+  val ren = rens.reduce(_||_)
+  val raddr = Mux1H(rens, io.in.map(_.read_req.bits))
+  val rdata = mem.read(raddr, ren && !wen)
+  io.in.foreach { p =>
+    p.write_req.ready := true.B
+    p.read_req.ready := !wen
+    p.read_resp.valid := RegNext(p.read_req.valid && !wen, false.B)
+    p.read_resp.bits := rdata.asUInt
+  }
+  when (wen) {
+    mem.write(waddr, wdata.asTypeOf(Vec(mask_len, UInt(data_len.W))), wmask.asTypeOf(Vec(mask_len, Bool())))
+  }
+}
+
+class XpurtSharedExtMem(
+  sp_banks: Int, acc_banks: Int, acc_sub_banks: Int,
+  sp_depth: Int, sp_mask_len: Int, sp_data_len: Int,
+  acc_depth: Int, acc_mask_len: Int, acc_data_len: Int
+) extends Module {
+  val nSharers = 2
+  val io = IO(new Bundle {
+    val in = Vec(nSharers, Flipped(new ExtSpadMemIO(sp_banks, acc_banks, acc_sub_banks)))
+  })
+  for (i <- 0 until sp_banks) {
+    val spad_mem = Module(new XpurtSharedSyncReadMem(nSharers, sp_depth, sp_mask_len, sp_data_len))
+    for (w <- 0 until nSharers) { spad_mem.io.in(w) <> io.in(w).spad(i) }
+  }
+  for (i <- 0 until acc_banks) {
+    for (s <- 0 until acc_sub_banks) {
+      val acc_mem = Module(new XpurtSharedSyncReadMem(nSharers, acc_depth, acc_mask_len, acc_data_len))
+      acc_mem.io.in(0) <> io.in(0).acc(i)(s)
+      // The FP gemmini expects a taller, skinnier accumulator mem
+      acc_mem.io.in(1) <> io.in(1).acc(i)(s)
+      acc_mem.io.in(1).read_req.bits := io.in(1).acc(i)(s).read_req.bits >> 1
+      io.in(1).acc(i)(s).read_resp.bits := acc_mem.io.in(1).read_resp.bits.asTypeOf(Vec(2, UInt((acc_data_len * acc_mask_len / 2).W)))(RegNext(io.in(1).acc(i)(s).read_req.bits(0)))
+      acc_mem.io.in(1).write_req.bits.addr := io.in(1).acc(i)(s).write_req.bits.addr >> 1
+      acc_mem.io.in(1).write_req.bits.data := Cat(io.in(1).acc(i)(s).write_req.bits.data,
+        io.in(1).acc(i)(s).write_req.bits.data)
+      acc_mem.io.in(1).write_req.bits.mask := Mux(io.in(1).acc(i)(s).write_req.bits.addr(0),
+        io.in(1).acc(i)(s).write_req.bits.mask << (acc_mask_len / 2), io.in(1).acc(i)(s).write_req.bits.mask)
+    }
+  }
+}
+
+// Copy of upstream gemmini.DualGemminiConfig (opcodes custom3 /
 // custom2) with clock_gate off (FPGA) and its own header names.
 class WithXpurtFsDualGemmini extends Config((site, here, up) => {
   case BuildRoCC => {
@@ -123,7 +181,7 @@ class WithXpurtFsDualGemmini extends Config((site, here, up) => {
         val spad_data_len = int_gemmini.spad.module.spad_mems(0).mask_elem.getWidth
         val acc_mask_len = int_gemmini.spad.module.acc_mems(0).mask_len
         val acc_data_len = int_gemmini.spad.module.acc_mems(0).mask_elem.getWidth
-        val shared_mem = Module(new SharedExtMem(
+        val shared_mem = Module(new XpurtSharedExtMem(
           int_gemmini.config.sp_banks, int_gemmini.config.acc_banks, int_gemmini.config.acc_sub_banks,
           int_gemmini.config.sp_bank_entries, spad_mask_len, spad_data_len,
           int_gemmini.config.acc_bank_entries / int_gemmini.config.acc_sub_banks, acc_mask_len, acc_data_len
