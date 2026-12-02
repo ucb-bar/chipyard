@@ -367,6 +367,66 @@ class WithSelectiveWaveform(val maxWindows: Int) extends HarnessBinder({
 }
 
 
+// Retire-count stop: ends the simulation cleanly (success -> $finish, so Verilog
+// `final` blocks run and +dump-tma-counters prints) once `roi_skip` + `roi_insts`
+// instructions have retired after the retirement of the instruction at
+// `roi_start_pc` (e.g. the `mret` that ends a self-restoring checkpoint's restore
+// stub), or at the first retirement of `roi_end_pc` after that.  Retirements are
+// counted from the trace port (all lanes), excluding excepting instructions, so the
+// count matches the commit log.  ROI_ARM / ROI_START / ROI_END lines report cycles.
+// Plusargs: +roi_start_pc=<hex, no 0x> (0 disables) +roi_skip=<n> +roi_insts=<n>
+//           +roi_end_pc=<hex> +roi_end_stop=<0|1>.
+class WithRetireCountStop extends HarnessBinder({
+  case (th: HasHarnessInstantiators, port: TracePort, chipId: Int) => {
+    val roiStartPc = Module(new freechips.rocketchip.util.plusarg_reader(
+      "roi_start_pc=%h", 0, "ckpt ROI: PC whose retirement arms the instruction counter (hex, no 0x prefix; 0 = disabled)", 64)).io.out
+    val roiSkip  = PlusArg("roi_skip",  default=0,     width=32)   // warmup instructions after arming
+    val roiInsts = PlusArg("roi_insts", default=10000, width=32)   // measured instructions after the warmup
+    // Alternative end condition: the first retirement of this PC after arming ends the ROI
+    // (e.g. a workload's roi_end() under Linux, where an instruction count is not known a priori).
+    val roiEndPc = Module(new freechips.rocketchip.util.plusarg_reader(
+      "roi_end_pc=%h", 0, "ckpt ROI: PC whose first retirement after arming ends the ROI (hex, no 0x prefix; 0 = end after roi_insts)", 64)).io.out
+    // 0: print ROI_END but keep simulating (lets the workload print its result and exit via HTIF)
+    val roiEndStop = PlusArg("roi_end_stop", default=1, width=1)
+
+    val firstTrace = port.io.traces.head
+    val retired = port.io.traces.flatMap(_.trace.insns)
+
+    val done = withClockAndReset(firstTrace.clock, firstTrace.reset) {
+      val cycle   = RegInit(0.U(64.W)); cycle := cycle + 1.U
+      val armed   = RegInit(false.B)
+      val started = RegInit(false.B)
+      val count   = RegInit(0.U(32.W))
+      val fired   = RegInit(false.B)
+      val enabled = roiStartPc =/= 0.U
+      val valids  = retired.map(t => t.valid && !t.exception)
+      val hit     = retired.map(t => t.valid && !t.exception && t.iaddr === roiStartPc).reduce(_ || _)
+      // Retirements in the arming cycle are not counted (the arming
+      // instruction itself is the last pre-ROI instruction).
+      when (enabled && !armed && hit) {
+        armed := true.B
+        printf("ROI_ARM cycle=%d\n", cycle)
+      }
+      when (armed) { count := count + PopCount(valids) }
+      when (armed && !started && count >= roiSkip) {
+        started := true.B
+        printf("ROI_START cycle=%d retired_after_arm=%d\n", cycle, count)
+      }
+      val endHit  = retired.map(t => t.valid && !t.exception && t.iaddr === roiEndPc).reduce(_ || _)
+      when (armed && !fired && roiEndPc === 0.U && count >= roiSkip + roiInsts) {
+        fired := true.B
+        printf("ROI_END cycle=%d retired_after_arm=%d\n", cycle, count)
+      }
+      when (armed && !fired && roiEndPc =/= 0.U && endHit) {
+        fired := true.B
+        printf("ROI_END cycle=%d retired_after_arm=%d (roi_end_pc)\n", cycle, count + PopCount(valids))
+      }
+      fired
+    }
+    when (done && roiEndStop =/= 0.U) { th.chiptopSuccess(chipId) := true.B }
+  }
+})
+
 class WithCustomBootPinPlusArg extends HarnessBinder({
   case (th: HasHarnessInstantiators, port: CustomBootPort, chipId: Int) => {
     val pin = PlusArg("custom_boot_pin", width=1)

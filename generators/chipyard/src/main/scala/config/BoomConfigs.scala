@@ -54,6 +54,22 @@ class MediumBoomV3HumanCommitLogTMAConfig extends Config(
   new boom.v3.common.WithNMediumBooms(1) ++                         // medium boom config
   new chipyard.config.AbstractConfig)
 
+// CHIA fast-simulator artifact: golden-trace variant of MediumBoomV3HumanCommitLogTMAConfig
+// (core identical).  Adds the retire-count stop binder, 64 GiB of external memory, the trace
+// port, and a fast UART (160 cycles/bit; the harness UARTAdapter samples 16x per bit, so the
+// divisor must stay >= 16).  The CHIA-generated C++ simulators model exactly this SoC.
+class CkptMediumBoomV3HumanCommitLogTMAConfig extends Config(
+  new chipyard.harness.WithRetireCountStop ++
+  new chipyard.config.WithUARTInitBaudRate(3125000) ++
+  new chipyard.config.WithTraceIO ++
+  new freechips.rocketchip.subsystem.WithExtMemSize(0x1000000000L) ++   // 64 GiB
+  new boom.v3.common.WithBoomHumanReadableCommitLog ++
+  new boom.v3.common.WithBoomTMASimDump ++
+  new boom.v3.common.WithBoomTMACounters ++
+  new boom.v3.common.WithNBoomPerfCounters(16) ++
+  new boom.v3.common.WithNMediumBooms(1) ++
+  new chipyard.config.AbstractConfig)
+
 class SmallBoomV3HumanCommitLogTMAConfig extends Config(
   new boom.v3.common.WithBoomHumanReadableCommitLog ++              // commit log + DASM() tokens for spike-dasm
   new boom.v3.common.WithBoomTMASimDump ++                          // DPI-C TMA dump at $finish (needs +dump-tma-counters)
@@ -274,3 +290,12 @@ class SimBlockDeviceMegaBoomV4Config extends Config(
   new boom.v4.common.WithNMegaBooms(1) ++                        // mega boom config
   new chipyard.config.WithSystemBusWidth(128) ++
   new chipyard.config.AbstractConfig)
+
+// CHIA fast-simulator artifact: golden-trace variant of MegaBoomV3HumanCommitLogTMAConfig (core
+// identical); same additions as CkptMediumBoomV3HumanCommitLogTMAConfig.
+class CkptMegaBoomV3HumanCommitLogTMAConfig extends Config(
+  new chipyard.harness.WithRetireCountStop ++
+  new chipyard.config.WithUARTInitBaudRate(3125000) ++    // 160 cycles/bit: the harness UARTAdapter samples 16x per bit
+  new chipyard.config.WithTraceIO ++
+  new freechips.rocketchip.subsystem.WithExtMemSize(0x1000000000L) ++   // 64 GiB
+  new MegaBoomV3HumanCommitLogTMAConfig)
