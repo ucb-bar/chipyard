@@ -1,0 +1,26 @@
+[
+  {
+    "object": "fetch",
+    "tracks": "stage",
+    "label": "pc",
+    "hide": ["use"],
+    "created_in": {"lookup": "S1"}
+  },
+  {
+    "object": "instruction",
+    "focus": true,
+    "tracks": "stage",
+    "label": "pc",
+    "hide": ["retire"],
+    "disassemble": {"bits": "bits", "pc": "pc", "isa": "rv64gcv"},
+    "created_in": {"decode": "Decode"}
+  },
+  {
+    "object": "vuop",
+    "tracks": "stage",
+    "label": "pc",
+    "hide": ["complete"],
+    "disassemble": {"bits": "bits", "pc": "pc", "isa": "rv64gcv"},
+    "created_in": {"dispatch": "Dispatch"}
+  }
+]

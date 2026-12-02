@@ -1,0 +1,18 @@
+[
+  {
+    "object": "fetch",
+    "tracks": "stage",
+    "label": "pc",
+    "hide": ["use"],
+    "created_in": {"lookup": "S1"}
+  },
+  {
+    "object": "instruction",
+    "focus": true,
+    "tracks": "stage",
+    "label": "pc",
+    "hide": ["retire"],
+    "disassemble": {"bits": "bits", "pc": "pc", "isa": "rv64gc"},
+    "created_in": {"decode": "Decode"}
+  }
+]

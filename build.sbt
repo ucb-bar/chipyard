@@ -427,9 +427,9 @@ lazy val fixedpoint = freshProject("fixedpoint", file("./tools/fixedpoint"))
   .settings(chiselSettings)
   .settings(commonSettings)
 
-// The EventTrace frontend. tools/eventtrace's own build holds its examples and tests; freshProject keeps this build's
-// output apart from that one's.
-lazy val eventtrace = freshProject("eventtrace", file("./tools/eventtrace/frontend"))
+// Chisel OET, EventTrace's Chisel implementation. tools/eventtrace's own build holds its examples and tests;
+// freshProject keeps this build's output apart from that one's.
+lazy val eventtrace = freshProject("eventtrace", file("./tools/eventtrace/rtl/chisel"))
   .settings(commonSettings)
   .settings(chiselSettings)
 
