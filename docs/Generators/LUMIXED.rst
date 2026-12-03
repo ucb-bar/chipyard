@@ -16,6 +16,17 @@ existing RoCC opcode assignment and should be used with LUMIXED as the only
 RoCC accelerator. This configuration retains the existing integration's
 TileLink monitor setting (disabled).
 
+The V1 tag predates the standalone licensing commit. The project owner grants
+Apache-2.0 for the original LUMIXED RTL, including the byte-identical RTL at
+the pinned revision. See the separate `license text
+<https://github.com/IoannouKon/LUMIXED/blob/6747030354169db0460d6e092ddd9c5af6841197/LICENSE>`_
+and `scope and attribution
+<https://github.com/IoannouKon/LUMIXED/blob/6747030354169db0460d6e092ddd9c5af6841197/docs/licensing.md>`_.
+The bare-metal ``rocc.h`` is derived from Chipyard's test header, which credits
+Schuyler Eldridge and Boston University. Its redistribution terms and the
+Regents terms are preserved in that later licensing commit. The frozen gitlink
+continues to select V1 for both the accelerator and the smoke-test sources.
+
 From a Chipyard checkout with the usual Verilator and bare-metal RISC-V
 toolchain environment loaded (including the ``htif_nano.specs`` GCC specs),
 initialize the optional generator and build its Rocket configuration:
