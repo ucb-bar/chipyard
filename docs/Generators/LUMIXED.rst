@@ -23,7 +23,7 @@ The project owner grants Apache-2.0 for the original LUMIXED RTL, the
 owner-created editable draw.io diagrams, and their SVG and PNG exports. The
 grant covers the byte-identical works at the pinned revision. The frozen tag
 predates the `license and attribution record
-<https://github.com/IoannouKon/LUMIXED/blob/281de959b74470fe05cde0b3f43e96eb20eb0727/docs/licensing.md>`_.
+<https://github.com/IoannouKon/LUMIXED/blob/84d803ac4ca887f46b2fa3366187fac3769923c7/docs/licensing.md>`_.
 The following texts accompany the Chipyard integration:
 
 - :download:`Apache License 2.0 <lumixed-licenses/Apache-2.0.txt>` for the
