@@ -16,16 +16,31 @@ existing RoCC opcode assignment and should be used with LUMIXED as the only
 RoCC accelerator. This configuration retains the existing integration's
 TileLink monitor setting (disabled).
 
-The V1 tag predates the standalone licensing commit. The project owner grants
-Apache-2.0 for the original LUMIXED RTL, including the byte-identical RTL at
-the pinned revision. See the separate `license text
-<https://github.com/IoannouKon/LUMIXED/blob/6747030354169db0460d6e092ddd9c5af6841197/LICENSE>`_
-and `scope and attribution
-<https://github.com/IoannouKon/LUMIXED/blob/6747030354169db0460d6e092ddd9c5af6841197/docs/licensing.md>`_.
-The bare-metal ``rocc.h`` is derived from Chipyard's test header, which credits
-Schuyler Eldridge and Boston University. Its redistribution terms and the
-Regents terms are preserved in that later licensing commit. The frozen gitlink
-continues to select V1 for both the accelerator and the smoke-test sources.
+Licensing and attribution
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The project owner grants Apache-2.0 for the original LUMIXED RTL, the
+owner-created editable draw.io diagrams, and their SVG and PNG exports. The
+grant covers the byte-identical works at the pinned revision. The frozen tag
+predates the `license and attribution record
+<https://github.com/IoannouKon/LUMIXED/blob/281de959b74470fe05cde0b3f43e96eb20eb0727/docs/licensing.md>`_.
+The following texts accompany the Chipyard integration:
+
+- :download:`Apache License 2.0 <lumixed-licenses/Apache-2.0.txt>` for the
+  original works identified in the grant.
+- :download:`Boston University terms <lumixed-licenses/rocket-rocc-examples-Boston-University.txt>`
+  and :download:`UC Regents terms <lumixed-licenses/chipyard-Regents.txt>`
+  for the bundled RoCC test header. The header derives from Chipyard's test
+  code, based on work by Schuyler Eldridge, copyright (c) Boston University.
+  The LUMIXED version adds assembly memory clobbers.
+
+Retain the applicable notices when packaging the submodule or binaries.
+A download of the frozen tag alone omits these accompanying texts. Confirm
+that the intended packaging carries the notices and covers the separately
+granted works before redistribution. The later LUMIXED licensing branch
+removed the unused ``compiler.h``; its provenance remains unverified in
+the frozen pin. Other non-RTL files outside the grant require their own
+redistribution basis.
 
 From a Chipyard checkout with the usual Verilator and bare-metal RISC-V
 toolchain environment loaded (including the ``htif_nano.specs`` GCC specs),
