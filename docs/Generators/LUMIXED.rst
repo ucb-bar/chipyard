@@ -14,8 +14,10 @@ attribution updates and preserves all production RTL from v1.0.0. This
 integration uses the default Chisel 6 build. ``LUMIXEDRocketConfig`` is available only when the
 submodule is initialized and ``USE_CHISEL7`` is unset. It uses the release's
 existing RoCC opcode assignment and should be used with LUMIXED as the only
-RoCC accelerator. This configuration retains the existing integration's
-TileLink monitor setting (disabled).
+RoCC accelerator. ``LUMIXEDRocketConfig`` disables TileLink protocol monitors
+throughout this SoC configuration. Its smoke test checks GEMM results with
+that protocol assertion coverage disabled. Other Chipyard configurations
+retain their own monitor settings.
 
 Licensing and attribution
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -55,8 +57,10 @@ Run one bare-metal GEMM using the test supplied in the pinned release:
 
 The test multiplies a 2-by-256 activation matrix by a 256-by-4 weight matrix,
 compares all eight outputs against the reference, and reports ``TEST [PASS]``
-on success. The runner writes its generated test files into the submodule
-checkout and prints the log location. See the release's
+on success. The runner generates test files and updates parameter definitions
+in the tracked ``lumixed_matmul_test.c`` file inside the submodule checkout.
+Use a scratch checkout if you need to keep your working copy clean. The
+runner prints the log location. See the pinned release's
 `bare-metal test documentation
-<https://github.com/IoannouKon/LUMIXED/tree/v1.0.0/software/tests>`_ for the
+<https://github.com/IoannouKon/LUMIXED/tree/v1.0.1/software/tests>`_ for the
 buffer layouts and test options.
