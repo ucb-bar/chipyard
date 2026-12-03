@@ -7,10 +7,11 @@ INT8, INT4 or INT2 weights, and FP32 outputs. The default configuration uses
 exact accumulation and deferred FP16 group scaling. The software supplies the
 weight precision and group size at runtime.
 
-Chipyard pins the external `LUMIXED v1.0.0 release
-<https://github.com/IoannouKon/LUMIXED/tree/v1.0.0>`_ at commit
-``7b4c868c6567bc67ab4b83c76dde5b180e172bfb``. This integration uses the
-default Chisel 6 build. ``LUMIXEDRocketConfig`` is available only when the
+Chipyard pins the external `LUMIXED v1.0.1 release
+<https://github.com/IoannouKon/LUMIXED/releases/tag/v1.0.1>`_ at commit
+``c293ae351d4c2a69b01d9633f362525d2971e0a5``. The patch carries V1 licensing and
+attribution updates and preserves all production RTL from v1.0.0. This
+integration uses the default Chisel 6 build. ``LUMIXEDRocketConfig`` is available only when the
 submodule is initialized and ``USE_CHISEL7`` is unset. It uses the release's
 existing RoCC opcode assignment and should be used with LUMIXED as the only
 RoCC accelerator. This configuration retains the existing integration's
@@ -19,12 +20,11 @@ TileLink monitor setting (disabled).
 Licensing and attribution
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The project owner grants Apache-2.0 for the original LUMIXED RTL, the
-owner-created editable draw.io diagrams, and their SVG and PNG exports. The
-grant covers the byte-identical works at the pinned revision. The frozen tag
-predates the `license and attribution record
-<https://github.com/IoannouKon/LUMIXED/blob/84d803ac4ca887f46b2fa3366187fac3769923c7/docs/licensing.md>`_.
-The following texts accompany the Chipyard integration:
+The release includes Apache-2.0 for the owner-confirmed original RTL,
+software, verification sources, cycle model and diagrams. See the upstream
+`licensing and attribution record
+<https://github.com/IoannouKon/LUMIXED/blob/c293ae351d4c2a69b01d9633f362525d2971e0a5/docs/licensing.md>`_
+for the scope of the grant. These texts also accompany this integration:
 
 - :download:`Apache License 2.0 <lumixed-licenses/Apache-2.0.txt>` for the
   original works identified in the grant.
@@ -32,15 +32,6 @@ The following texts accompany the Chipyard integration:
   and :download:`UC Regents terms <lumixed-licenses/chipyard-Regents.txt>`
   for the bundled RoCC test header. The header derives from Chipyard's test
   code, based on work by Schuyler Eldridge, copyright (c) Boston University.
-  The LUMIXED version adds assembly memory clobbers.
-
-Retain the applicable notices when packaging the submodule or binaries.
-A download of the frozen tag alone omits these accompanying texts. Confirm
-that the intended packaging carries the notices and covers the separately
-granted works before redistribution. The later LUMIXED licensing branch
-removed the unused ``compiler.h``; its provenance remains unverified in
-the frozen pin. Other non-RTL files outside the grant require their own
-redistribution basis.
 
 From a Chipyard checkout with the usual Verilator and bare-metal RISC-V
 toolchain environment loaded (including the ``htif_nano.specs`` GCC specs),
