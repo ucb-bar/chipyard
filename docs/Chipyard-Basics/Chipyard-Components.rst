@@ -43,6 +43,10 @@ Accelerators
 **Gemmini**
   A matrix-multiply accelerator targeting neural-networks
 
+**LUMIXED**
+  An optional mixed-precision matrix multiplication accelerator for Rocket RoCC.
+  See :ref:`Generators/LUMIXED:LUMIXED` for setup and a bare-metal smoke test.
+
 System Components:
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

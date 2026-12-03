@@ -42,6 +42,7 @@ function usage
     echo "  --saturn      Initialize the optional saturn vector-unit submodule"
     echo "  --fft         Initialize the optional FFT accelerator submodule"
     echo "  --radiance    Initialize the optional Radiance accelerator submodule"
+    echo "  --lumixed      Initialize the optional LUMIXED accelerator submodule"
     echo "  --gemmini     Initialize the optional Gemmini accelerator submodule"
     echo "  --nvdla       Initialize the optional NVDLA accelerator submodule"
     echo "  --cva6        Initialize the optional CVA6 core submodule"
@@ -59,6 +60,7 @@ ENABLE_MEMPRESS=0
 ENABLE_SATURN=0
 ENABLE_FFT=0
 ENABLE_RADIANCE=0
+ENABLE_LUMIXED=0
 ENABLE_GEMMINI=0
 ENABLE_NVDLA=0
 ENABLE_CVA6=0
@@ -88,6 +90,7 @@ do
     	    ENABLE_VEXIIRISCV=1
             ENABLE_FFT=1
             ENABLE_RADIANCE=1
+            ENABLE_LUMIXED=1
             ENABLE_GEMMINI=1
             ENABLE_NVDLA=1
             ENABLE_TACIT=1
@@ -112,6 +115,9 @@ do
 	    ;;
 	--radiance)
 	    ENABLE_RADIANCE=1
+	    ;;
+	--lumixed)
+	    ENABLE_LUMIXED=1
 	    ;;
 	--gemmini)
 	    ENABLE_GEMMINI=1
@@ -189,6 +195,7 @@ cd "$RDIR"
             generators/nvdla \
 	    generators/mempress \
             generators/gemmini \
+            generators/LUMIXED \
             generators/fft-generator \
             generators/radiance \
             generators/rocket-chip \
@@ -287,6 +294,11 @@ cd "$RDIR"
 
     if [[ "$ENABLE_TACIT" -eq 1 ]] ; then
 	git submodule update --init generators/tacit || exit 1
+    fi
+
+    if [[ "$ENABLE_LUMIXED" -eq 1 ]] ; then
+        submodule_name="generators/LUMIXED"
+        git submodule update --init generators/LUMIXED || exit 1
     fi
 
     if [[ "$ENABLE_GEMMINI" -eq 1 ]] ; then
