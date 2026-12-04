@@ -151,78 +151,11 @@ class SimBlockDeviceMegaBoomV4Config extends Config(
 //*****************************************************************
 
 class MegaBoomMGBigCacheConfig extends Config(
-  new boom.v5.common.WithBoomTimingL0MisFanout ++              // timing (iter 34): TAGE's L0 check (l0_mis) off the F3 enqueue data select / enables
-  new boom.v5.common.WithBoomTimingSfbLate ++                  // timing (iter 34): F4 SFB conversion with the F3 terms last
-  new boom.v5.common.WithBoomTimingFbEnqSel ++                 // timing (iter 34): fetch-buffer enqueue positions / entry writes one-hot
-  new boom.v5.common.WithBoomTimingTageBypCmp ++               // timing (iter 34): TAGE write-bypass compares registered from the S1 hash
-  new boom.v5.common.WithBoomTimingRasCallAddr ++              // timing (iter 34): FTQ RAS repair call address off the brupdate adder
-  new boom.v5.common.WithBoomTimingXcptOH ++                   // timing (iter 34): LSU ordering-failure report one-hot, uop read a cycle later
-  new boom.v5.common.WithBoomTimingSsWaitLfst ++               // timing (iter 34): store-set wait without the live-store-mask shift
-  new boom.v5.common.WithBoomTimingRawWake ++                  // timing (iter 34): load-response wakeup before the D-cache b1 kill
-  new boom.v5.common.WithBoomTimingBusyOH ++                   // timing (iter 34): busy-table reads through one-hot prs decodes
-  new boom.v5.common.WithBoomTimingFastWake ++                 // timing (iter 34): int IQ fast-wakeup valid beside the grant
-  new boom.v5.common.WithBoomTimingSlotP3 ++                   // timing (iter 34): int / mem IQ slots without p3; ppred per candidate
-  new boom.v5.common.WithBoomTimingIssFuMask ++                // timing (iter 34): TMA issued-mul / div terms from registered FU masks
-  new boom.v5.common.WithBoomTimingStdWake ++                  // timing (iter 34): int STD wakeup valid without the STD kill chain
-  new chipyard.config.WithBoomTimingL2SelCopy ++               // timing (iter 34): L2 scheduler grant copies per consumer
-  new chipyard.config.WithBoomTimingL2SourceCReg ++            // timing (iter 34): L2 SourceC victim beats from a register stage
-  new chipyard.config.WithBoomTimingL2OuterA ++                // timing (iter 34): registered L2 outer A buffer (+1 cycle per memory request)
   new boom.v5.common.WithBoomMulDivChain ++                    // MulDivChain (function_units): MUL-to-use 2 (E+1 product bypass, register-read wakeup); divider without tail / response gap; +/-2 shortcut frees the divider
   new boom.v5.common.WithBoomWalkOverlap ++                    // WalkOverlap (dcache_dtlb): finished PTW leaf slots complete while the walker FSM is busy (sizes: ParallelWalk 3 slots, TranslationReach 8-way / PTE$ 64 below)
-  new boom.v5.common.WithBoomTimingTageUpdateHash ++           // perf_opt timing: table update hash before the existing S1->S2 flops
-  new boom.v5.common.WithBoomTimingTageSC(fuseThreshold=true, prefixCarry=true) ++ // perf_opt timing: SC threshold fused into a carry-save sum, prefix final carry
   new boom.v5.common.WithBoomMshrRotate ++                     // struct: remove the stale registered allocation candidate bubble
   new boom.v5.common.WithBoomBoundForwardRefire ++             // struct: owned H+3 refire service, effective LDQ index registered
   new boom.v5.common.WithBoomDivAlignNoTail ++                 // struct: early word / +/-2 response; iterative busy interval retained
-  new boom.v5.common.WithBoomTimingDivR4Select ++              // timing: two-level final radix-4 digit data / quotient selection
-  new boom.v5.common.WithBoomTimingICacheCrossReg ++            // timing: crossing status / bank-0 select retimed within S1->S2
-  new boom.v5.common.WithBoomTimingTageSelect ++                // timing: parallel TAGE matching-way / provider / alternate selects
-  new boom.v5.common.WithBoomTimingUbtbOH ++                    // timing: uBTB one-hot hit read + carry-select target
-  new boom.v5.common.WithBoomTimingBtbWayTarget ++              // timing: BTB per-way targets beside the tag compare
-  new boom.v5.common.WithBoomTimingRasPushLast ++               // timing: early-RAS f1 push as the last write select
-  new boom.v5.common.WithBoomTimingS0F1Last ++                  // timing: f1 next PC enters s0 last (below sfence / redirect)
-  new boom.v5.common.WithBoomTimingF2CheckEq ++                 // timing: F2 successor check from per-candidate equalities
-  new boom.v5.common.WithBoomTimingF3MaskFast ++                // timing: F3 slot mask without the predecode redirect chain
-  new boom.v5.common.WithBoomTimingTageF2Fast ++                // timing: TAGE f2 decision with the provider chosen last
-  new boom.v5.common.WithBoomTimingRasPushNoHold ++            // timing (perf_opt 0): F3 RAS call push without the L0 hold (no l0_mis into the RAS)
-  new boom.v5.common.WithBoomTimingLsuDisEarly ++               // timing: LSU dispatch views on the pre-stall valids (dis_fire only enables the writes)
-  new boom.v5.common.WithBoomTimingTlbWaitReg ++                // timing: DTLB miss's PTQ wait written into the LDQ / STQ a cycle later from registers
-  new boom.v5.common.WithBoomTimingLsuAgeSel ++                 // timing: LSU registered age selections as log-depth prefix ORs (no priority chain)
-  new boom.v5.common.WithBoomTimingFwdSelBlock ++               // timing: LDQ selections block both registered retry candidates (no ldq_fwd_go fanout)
-  new boom.v5.common.WithBoomTimingPredWakeSlot ++              // timing: rename ppred_busy without the same-cycle SFB wakeup (the IQ slot applies it)
-  new boom.v5.common.WithBoomTimingLbPrivRead ++                // timing: MSHR line buffer in registers, private per-MSHR row reads (no read arbiter, reads not blocked by grant beats)
-  new boom.v5.common.WithBoomTimingLdNackPrev ++                // timing: LSU ld-ld search kills on the registered older-load nack only (no s2 nack -> 128-term executed kill)
-  new boom.v5.common.WithBoomTimingDivR4 ++                    // timing: divider restoring-step pairs as radix-4 digits (3 parallel subtractions, one-hot select)
-  new boom.v5.common.WithBoomTimingMshrFastArb ++               // timing: MSHR line-buffer read / response arbiters with log-depth grants and one-hot data muxes
-  new boom.v5.common.WithBoomTimingRpqHead ++                   // timing: MSHR RPQ head entry in registers (line-buffer drains / early restarts from flops)
-  new boom.v5.common.WithBoomTimingLcamReg ++                   // timing: LSU s1 search address registered at exe (no fired_* select / release mux)
-  new boom.v5.common.WithBoomTimingWakeSel ++                   // timing: LDQ wakeup / retry selections block registered candidates, not will_fire
-  new boom.v5.common.WithBoomTimingFrontendCones ++             // timing: F3 history copies dropped, F3 successor check on flops, s0 nextBank / f2 fall-through precomputed, f1 history shift behind its register, f1 one-hot history update, RAS push adds per slot
-  new chipyard.config.WithBoomTimingL2FastPop ++                // timing: L2 request ListBuffer one-hot pops + successor copies; MSHR refills preselected from the queue heads; no queue bypass into a reloading MSHR
-  new boom.v5.common.WithBoomTimingRobEmpty ++                  // timing: dispatch's empty-ROB wait on a registered conservative copy (no head-row valid mux)
-  new boom.v5.common.WithBoomTimingRenameBypass ++              // timing: rename's output same-group bypass gated by the rename-2 valids, not dis_fire
-  new boom.v5.common.WithBoomTimingDispatchCand ++              // timing: int / mem IQ dispatch logic on pre-hazard candidates; each lane's dis_fire kills at the end
-  new boom.v5.common.WithBoomTimingIssueMux1H ++                // timing: issue ports' uops from one-hot AND-OR muxes (no 44-level priority chain)
-  new boom.v5.common.WithBoomTimingPrefixSelect ++              // timing: IQ port select as parallel prefixes (same oldest-first grants as the serial chain)
-  new boom.v5.common.WithBoomTimingIqCredit ++                  // timing: IQ dispatch credit by conservation (no 40-slot popcount behind the select)
-  new boom.v5.common.WithBoomTimingI2FBusy ++                   // timing: FU_I2F busy from a register (no I2F queue compare in front of the int IQ scan)
-  new boom.v5.common.WithBoomTimingXrBranch ++                  // timing: ExecuteRedirect's E-cycle fire from the branch direction compare (no JALR target add / compare)
-  new boom.v5.common.WithBoomTimingMshrRawHead ++               // timing: MSHR load answers from the RPQ head before the branch kill (the D-cache response filter drops killed ones)
-  new boom.v5.common.WithBoomTimingFwdRetryReg ++               // timing: DTLB refill-bypass retry chosen a cycle ahead from the PTW's next-cycle response
-  new boom.v5.common.WithBoomTimingB1Kill ++                    // timing: registered b1 masks; LSU incoming valid with the AGU's b1 kill precomputed in register read
-  new boom.v5.common.WithBoomTimingLsuXcpt ++                   // timing: LSU ordering-failure report drops killed loads per LDQ entry before its age select
-  new boom.v5.common.WithBoomTimingRespPort ++                  // timing: D-cache MSHR-response lane chosen from s2 flops, not from the s2 hit / nack decision
-  new boom.v5.common.WithBoomTimingStldNack ++                  // timing: this cycle's D-cache nack drops a store-forward at writeback, not in the s1 forward search
-  new boom.v5.common.WithBoomTimingRasReadF3 ++                 // timing: RAS read in F3 from the registered F3 read index (no enqueue-fire read mux)
-  new boom.v5.common.WithBoomTimingDivBusy ++                   // timing: DivIssueLatch FU_DIV busy without the live branch-kill term
-  new boom.v5.common.WithBoomTimingDispatchKill ++              // timing: DC issue candidates select on dispatch-fire without the E-cycle redirect, which kills their grants after the chain
-  new boom.v5.common.WithBoomTimingRedirectSplit ++             // timing: one RedirectCalc per redirect candidate (no shared shifters behind the E select); FTQ cut a cycle later
-  new chipyard.config.WithBoomTimingL2OuterD ++                 // timing: registered L2 outer D buffer (A / E stay flow)
-  new boom.v5.common.WithBoomTimingTileCrossing ++              // timing: registered tile <-> sbus crossing (overrides LowLatencyMissPath's flow queues)
-  new boom.v5.common.WithBoomTimingF3RedirectReg ++             // timing: the F3 redirect is registered, s0 takes it a cycle later (F3 chain off the next-PC path)
-  new boom.v5.common.WithBoomTimingTageF3FromF2 ++              // timing: TAGE's f3 directions are its f2 decision registered
-  new chipyard.config.WithBoomTimingL2RequestHead ++            // timing: L2 scheduler request ListBuffer keeps each queue's head entry (one-level MSHR reload read)
-  new boom.v5.common.WithBoomTimingRespWake ++                  // timing: D-cache load response wakes the IQs from its own uop (no LDQ uop mux)
   new boom.v5.common.WithBoomF4DecodeBypass ++                  // F4DecodeBypass (fetch): registered F4 packet fills the FB head row's free lanes at decode
   new chipyard.config.WithBoomMemIdPool ++                     // MemIdPool (memory_system): unique AXI ID per outstanding DRAM read (16-ID pool, port unchanged)
   new boom.v5.common.WithBoomRefireSlot ++                     // RefireSlot (lsu): mem-IQ port-1 hold for old LDQ re-fires blocked by incoming ops
@@ -269,7 +202,7 @@ class MegaBoomMGBigCacheConfig extends Config(
   new boom.v5.common.WithBoomTMASimDump ++                             // DPI-C dump (Verilator/VCS); also gsim's --dump-tma hook
   new boom.v5.common.WithBoomTMACounters ++
   new boom.v5.common.WithNBoomPerfCounters(16) ++
-  new chipyard.config.WithBoomLowLatencyMissPath ++         // LowLatencyMissPath (memory_system): MSHRs + flow tile crossing + L2 outer flowAE
+  new chipyard.config.WithBoomLowLatencyMissPath ++         // LowLatencyMissPath (memory_system): MSHRs + registered tile crossing + L2 outer A/D registered, E flow
   new boom.v5.common.WithBoomBranchTags32 ++                          // decode: BranchTags32 (maxBrCount 20 -> 32 through BoomBranchTagsKey in WithNMegaBoomsBigCaches)
   new boom.v5.common.WithBoomDispatchPack ++                          // decode: DispatchPack (RowPack: one ROB row per fetch-buffer row; RankAdmit: rank-based IQ admission)
   new boom.v5.common.WithBoomReplayWake ++                            // lsu: ReplayWake (same-cycle ld-ld pairs, store-data sleep; no STD-issue hint / re-fire spec wakeup without SpecLoadWakeup)
