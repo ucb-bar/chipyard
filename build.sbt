@@ -255,12 +255,19 @@ lazy val chipyard = {
     "caliptra-aes-acc" -> caliptra_aes,
     "compress-acc" -> compressacc,
     "mempress" -> mempress,
-    "fft-generator" -> fft_generator
+    "fft-generator" -> fft_generator,
+    "LUMIXED" -> lumixed
   )
 
-  // Discover optional modules if their submodule is initialized
+  // Discover initialized optional modules. LUMIXED V1 uses Chisel 6.
   val discovered = optionalModules.filter { case (dir, _) =>
-    file(s"generators/$dir/.git").exists
+    file(s"generators/$dir/.git").exists && (dir != "LUMIXED" || !useChisel7)
+  }
+
+  if (!discovered.exists(_._1 == "LUMIXED")) {
+    cy = cy.settings(
+      Compile / unmanagedSources / excludeFilter ~= (_ || "LUMIXEDConfigs.scala")
+    )
   }
 
   // Wire in project dependencies only for discovered modules
@@ -280,6 +287,11 @@ lazy val chipyard = {
 
   cy
 }
+
+lazy val lumixed = withInitCheck((project in file("generators/LUMIXED")), "LUMIXED")
+  .dependsOn(rocketchip)
+  .settings(libraryDependencies ++= rocketLibDeps.value)
+  .settings(commonSettings)
 
 lazy val compressacc = withInitCheck((project in file("generators/compress-acc")), "compress-acc")
   .dependsOn(rocketchip)

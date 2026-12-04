@@ -23,6 +23,7 @@ so changes to the generators themselves will automatically be used when building
    BOOM
    Constellation
    Gemmini
+   LUMIXED
    Saturn
    IceNet
    TestChipIP
