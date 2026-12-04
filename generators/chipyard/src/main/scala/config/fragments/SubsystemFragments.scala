@@ -171,18 +171,6 @@ class WithBoomTimingL2FastPop(enable: Boolean = true) extends Config((site, here
   case InclusiveCacheKey => up(InclusiveCacheKey).copy(requestFastPop = enable)
 })
 
-// TimingL2InnerA (timing, optional): a registered 2-entry queue on each L2 bank's inner A channel, inside SinkA
-// (bufInnerInterior.a = BufferParams.default; the exterior flowAD buffer stays). The tile's registered crossing ->
-// sbus xbar -> flow buffer path no longer runs into the bank scheduler's set match / MSHR allocation / request
-// ListBuffer push / directory read, and those paths become reg2reg inside InclusiveCacheBankScheduler. Cost: one
-// cycle on every A-channel request (Acquire / Get / Put / Hint) into the L2. Must sit LEFT of WithInclusiveCache.
-// WithBoomTimingL2InnerA(BufferParams.none) builds the parent.
-class WithBoomTimingL2InnerA(
-  a: freechips.rocketchip.diplomacy.BufferParams = freechips.rocketchip.diplomacy.BufferParams.default
-) extends Config((site, here, up) => {
-  case InclusiveCacheKey => up(InclusiveCacheKey).copy(bufInnerInterior = up(InclusiveCacheKey).bufInnerInterior.copy(a = a))
-})
-
 // TimingL2SelCopy (timing, DSE iter 34): the L2 bank scheduler's MSHR round-robin grant computed again in separate
 // SchedulerGrant instances for the MSHRs' schedule-ready strobes, their allocation strobes and the SourceD request (the
 // same function; hierarchy is kept, so synthesis cannot merge them behind one select). The parent's select drove ~300
