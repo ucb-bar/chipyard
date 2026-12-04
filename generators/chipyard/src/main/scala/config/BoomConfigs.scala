@@ -219,7 +219,6 @@ class MegaBoomMGBigCacheConfig extends Config(
   new boom.v5.common.WithBoomTimingRedirectSplit ++             // timing: one RedirectCalc per redirect candidate (no shared shifters behind the E select); FTQ cut a cycle later
   new chipyard.config.WithBoomTimingL2OuterD ++                 // timing: registered L2 outer D buffer (A / E stay flow)
   new boom.v5.common.WithBoomTimingTileCrossing ++              // timing: registered tile <-> sbus crossing (overrides LowLatencyMissPath's flow queues)
-  new boom.v5.common.WithBoomTimingFrontend ++                  // timing: no fetch-buffer forwarding / flow F4 (and FB realign), no f2 TAGE override (L0 only via L0RegEntry)
   new boom.v5.common.WithBoomTimingF3RedirectReg ++             // timing: the F3 redirect is registered, s0 takes it a cycle later (F3 chain off the next-PC path)
   new boom.v5.common.WithBoomTimingTageF3FromF2 ++              // timing: TAGE's f3 directions are its f2 decision registered
   new chipyard.config.WithBoomTimingL2RequestHead ++            // timing: L2 scheduler request ListBuffer keeps each queue's head entry (one-level MSHR reload read)
@@ -262,7 +261,6 @@ class MegaBoomMGBigCacheConfig extends Config(
   new boom.v5.common.WithBoomStoreDataPort ++                // StoreDataPort-Split (function_units): store-data issue port for split stores' data halves
   new boom.v5.common.WithBoomFastMulDiv ++                   // FastMulDiv-R4 (function_units)
   new boom.v5.common.WithBoomITLB128x8 ++
-  new boom.v5.common.WithBoomFetchBufferForwarding ++
   new boom.v5.common.WithBoomCompactITTAGE ++
   new chipyard.config.WithTileBusTracer(enOnStartup=true, periodicEn=true, intervalPeriod=100000, intervalLength=10000, startInstret=Some(20000000)) ++
   new boom.v5.common.WithBoomOOOEngineCounters ++
