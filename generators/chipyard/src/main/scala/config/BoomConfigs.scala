@@ -170,13 +170,11 @@ class MegaBoomMGBigCacheConfig extends Config(
   new boom.v5.common.WithBoomSafeLoadPick ++                    // SafeLoadPick (issue): 2nd AGU pick = oldest ready load not predicted to depend on an older store
   new boom.v5.common.WithBoomRetHold ++                         // RetHold (ooo): returns wait at dispatch for their successor packet (no false JALR recovery)
   new boom.v5.common.WithBoomRelaxedAmoStore ++                 // RelaxedAmoStore (ooo): relaxed amoswap rd=x0 decodes as a plain store (no unique ROB drain)
-  new boom.v5.common.WithBoomRob192 ++                          // Rob192 (ooo): ROB 128 -> 192 entries (48 rows)
   new boom.v5.common.WithBoomL0RegEntry ++                      // L0RegEntry (fetch): L0 restart path enters F3 on registered f1 directions, TAGE-checked hold; 8-way L0
   new boom.v5.common.WithBoomParallelWalk(leafSlots = 3) ++     // ParallelWalk (memory_system): PTW leaf slots, 1 + leafSlots walks / hella reads in flight (WalkOverlap: 2 -> 3)
   new boom.v5.common.WithBoomICacheFillBypass ++             // ICacheFillBypass (icache_itlb): 1R1W L1I tags (no fetch dropped at fill completion), s2-time early restart + D-beat bypass
   new boom.v5.common.WithBoomICacheStreamFill ++             // ICacheStreamFill (icache_itlb): 2-beat 256-bit L1I refill, 4 fill buffers, next-line PF, early restart
   new chipyard.config.WithBoomL2EarlyAcquire(holdSlots = 2) ++ // L2EarlyAcquire8 (l2)
-  new boom.v5.common.WithBoomIntRename180 ++                // IntRename180 (ooo)
   new boom.v5.common.WithBoomConfirmedLoadWake ++            // ConfirmedLoadWake (issue)
   new boom.v5.common.WithBoomDTLBMissQueue ++                // DTLBMissQueue (dcache_dtlb): 4-entry DTLB miss queue + refill bypass
   new boom.v5.common.WithBoomDTLBReach ++                    // DTLBReach64 (dcache_dtlb)
@@ -193,7 +191,6 @@ class MegaBoomMGBigCacheConfig extends Config(
   new boom.v5.common.WithBoomSfbPort ++                      // SfbPort3 (function_units): SFB predicate setters issue on int port 3 (predicate wakeup / bypass / write from it)
   new boom.v5.common.WithBoomStoreDataPort ++                // StoreDataPort-Split (function_units): store-data issue port for split stores' data halves
   new boom.v5.common.WithBoomFastMulDiv ++                   // FastMulDiv-R4 (function_units)
-  new boom.v5.common.WithBoomITLB128x8 ++
   new boom.v5.common.WithBoomCompactITTAGE ++
   new chipyard.config.WithTileBusTracer(enOnStartup=true, periodicEn=true, intervalPeriod=100000, intervalLength=10000, startInstret=Some(20000000)) ++
   new boom.v5.common.WithBoomOOOEngineCounters ++
@@ -203,7 +200,6 @@ class MegaBoomMGBigCacheConfig extends Config(
   new boom.v5.common.WithBoomTMACounters ++
   new boom.v5.common.WithNBoomPerfCounters(16) ++
   new chipyard.config.WithBoomLowLatencyMissPath ++         // LowLatencyMissPath (memory_system): MSHRs + registered tile crossing + L2 outer A/D registered, E flow
-  new boom.v5.common.WithBoomBranchTags32 ++                          // decode: BranchTags32 (maxBrCount 20 -> 32 through BoomBranchTagsKey in WithNMegaBoomsBigCaches)
   new boom.v5.common.WithBoomDispatchPack ++                          // decode: DispatchPack (RowPack: one ROB row per fetch-buffer row; RankAdmit: rank-based IQ admission)
   new boom.v5.common.WithBoomReplayWake ++                            // lsu: ReplayWake (same-cycle ld-ld pairs, store-data sleep; no STD-issue hint / re-fire spec wakeup without SpecLoadWakeup)
   new boom.v5.common.WithBoomFastIssue ++                             // issue: FastIssue (dispatch-cycle issue, JMP fast wakeup, drain-aware load ports)
