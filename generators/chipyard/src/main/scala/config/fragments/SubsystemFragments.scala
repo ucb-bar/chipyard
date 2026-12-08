@@ -130,3 +130,17 @@ class WithBoomL2ResponseBypass(fastHit: Boolean = true, fillForward: Boolean = t
 class WithBoomL2PageAhead(enable: Boolean = true, degree: Int = 8, pages: Int = 16) extends Config((site, here, up) => {
   case InclusiveCacheKey => up(InclusiveCacheKey).copy(pageAhead = if (enable) Some(L2PageAheadParams(degree, pages)) else None)
 })
+
+// WithMiracleGro: the L2 and memory-system optimizations found by the MiracleGro design-space exploration (the BOOM
+// core half is boom.v5.common.WithMiracleGro). Must sit RIGHT of WithTileBusTracer (WithBoomLowLatencyMissPath sets
+// the tile crossing the tracer's instret mode checks, and the tracer must be left of WithBoomStreamAheadL2Prefetch's
+// prefetchers to trace their Hints) and LEFT of WithNMegaBoomsBigCaches and WithInclusiveCache.
+class WithMiracleGro extends Config(
+  new WithBoomMemIdPool ++                      // MemIdPool (memory_system): unique AXI ID per outstanding DRAM read (16-ID pool, port unchanged)
+  new WithBoomL2ResponseBypass ++               // L2ResponseBypass (l2): clean-hit D from the directory-result cycle; refill beats forwarded to the inner D
+  new WithBoomL2PageAhead ++                    // L2PageAhead (l2): L2-internal page-bounded tagged next-8-line prefetcher, 16-page LRU table, accuracy-throttled degree
+  new WithBoomL2HintDuelRRIP ++                 // L2HintDuelRRIP (l2): 2-bit SRRIP L2 replacement, set-dueled RRPV 2/3 insertion of Hint fills
+  new WithBoomL2EarlyAcquire(holdSlots = 2) ++  // L2EarlyAcquire8 (l2)
+  new WithBoomLowLatencyMissPath ++             // LowLatencyMissPath (memory_system): MSHRs + registered tile crossing + L2 outer A/D registered, E flow
+  new WithBoomStreamAheadL2Prefetch             // memory_system: StreamAhead (right of WithTileBusTracer, left of WithInclusiveCache)
+)
