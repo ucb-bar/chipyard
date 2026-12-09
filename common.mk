@@ -371,10 +371,10 @@ endif
 # get the output path base name for simulation outputs, First arg is the binary
 get_sim_out_name = $(output_dir)/$(call get_out_name,$(1))$(if $(EXTRA_SIM_OUT_NAME),.$(EXTRA_SIM_OUT_NAME),)
 # With EVENTTRACE_OUT, a run of a traced config records its EventTrace bundle in $(EVENTTRACE_OUT)/<program>/: the
-# config's manifest, copied from the build as $(CONFIG).eventtrace.json, and the trace, <program>.eventtrace. First arg
-# is the binary.
+# config's manifest, copied from the build as $(CONFIG).eventtrace.json, and the trace, <program>.etbf. First arg is
+# the binary.
 get_eventtrace_bundle = $(EVENTTRACE_OUT)/$(call get_out_name,$(1))
-get_eventtrace_flag = $(if $(EVENTTRACE_OUT),+eventtrace=$(call get_eventtrace_bundle,$(1))/$(call get_out_name,$(1)).eventtrace)
+get_eventtrace_flag = $(if $(EVENTTRACE_OUT),+eventtrace=$(call get_eventtrace_bundle,$(1))/$(call get_out_name,$(1)).etbf)
 make_eventtrace_bundle = $(if $(EVENTTRACE_OUT),mkdir -p $(call get_eventtrace_bundle,$(1)) && \
 	cp $(build_dir)/$(long_name).eventtrace.json $(call get_eventtrace_bundle,$(1))/$(CONFIG).eventtrace.json)
 # sim flags that are common to run-binary/run-binary-fast/run-binary-debug
