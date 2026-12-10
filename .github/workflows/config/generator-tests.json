@@ -65,6 +65,12 @@
     {
       "custom": true,
       "string": "make run-bmark-tests-fast -j$(nproc) CONFIG=Shuttle3WideConfig LOADMEM=1"
+    },
+    {
+      "custom": false,
+      "config": ["Shuttle3WideConfig"],
+      "binary": ["$LOCAL_CHIPYARD_DIR/tests/latealu-deadlock.riscv"],
+      "loadmem": "1"
     }
   ],
   "chipyard-spike": [
