@@ -1,0 +1,233 @@
+"""Interactive picker for the setup configuration (stdlib curses only).
+
+Start from a preset and change only what you care about: groups stay
+collapsed until opened, and each one shows what it is set to.
+"""
+from __future__ import annotations
+
+import curses
+from dataclasses import dataclass
+from typing import Dict, List, Optional
+
+from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEPS, Component
+from .config import SetupConfig, resolve
+
+MARK = {OFF: "[ ]", CLONE: "[c]", BUILD: "[b]"}
+HELP = ("↑/↓ move  space toggle  ←/→ change  enter open/close group  "
+        "a all/none in group  p preset  s start  q quit")
+
+
+@dataclass
+class Row:
+    kind: str            # setting | step-header | step | group | comp | start
+    key: str = ""
+    indent: int = 0
+
+
+class Picker:
+    def __init__(self, cfg: SetupConfig, comps: Dict[str, Component], cydir: str):
+        self.cfg = cfg
+        self.comps = comps
+        self.cydir = cydir
+        self.open = {"steps", "generators"}
+        self.cur = 0
+        self.top = 0
+        self.result: Optional[bool] = None
+
+    # --- model -----------------------------------------------------------
+    def items(self, group: str) -> List[Component]:
+        return sorted((c for c in self.comps.values() if c.group == group), key=lambda c: c.path)
+
+    def rows(self) -> List[Row]:
+        rows = [Row("setting", "preset"), Row("setting", "clone_jobs"), Row("setting", "build_slots"),
+                Row("setting", "pixi_env"), Row("setting", "build_circt"), Row("group", "steps")]
+        if "steps" in self.open:
+            rows += [Row("step", k, 1) for k, _, _ in STEPS]
+        for g, _ in GROUPS:
+            if not self.items(g):
+                continue
+            rows.append(Row("group", g))
+            if g in self.open:
+                rows += [Row("comp", c.path, 1) for c in self.items(g)]
+        rows.append(Row("start"))
+        return rows
+
+    def cycle(self, c: Component, back: bool = False) -> None:
+        order = [BUILD, CLONE, OFF] if c.sbt_generator else [CLONE, OFF]
+        cur = self.cfg.choice(c)
+        i = order.index(cur) if cur in order else 0
+        self.cfg.choices[c.path] = order[(i + (-1 if back else 1)) % len(order)]
+
+    def change_setting(self, key: str, delta: int) -> None:
+        cfg = self.cfg
+        if key == "preset":
+            names = list(PRESETS)
+            cfg.apply_preset(names[(names.index(cfg.preset) + delta) % len(names)])
+        elif key == "clone_jobs":
+            cfg.clone_jobs = max(1, min(32, cfg.clone_jobs + delta))
+        elif key == "build_slots":
+            cfg.build_slots = max(1, min(8, cfg.build_slots + delta))
+        elif key == "pixi_env":
+            cfg.pixi_env = "lean" if cfg.pixi_env == "default" else "default"
+        elif key == "build_circt":
+            cfg.build_circt = not cfg.build_circt
+
+    # --- drawing ---------------------------------------------------------
+    def run(self, scr) -> None:
+        curses.curs_set(0)
+        curses.use_default_colors()
+        for i, fg in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_CYAN,
+                                curses.COLOR_MAGENTA, curses.COLOR_RED), start=1):
+            curses.init_pair(i, fg, -1)
+        while self.result is None:
+            self.draw(scr)
+            self.key(scr.getch())
+
+    def describe(self, r: Row, sel) -> str:
+        if r.kind == "setting":
+            return {
+                "preset": "Defaults for everything you have not changed. " + PRESETS.get(self.cfg.preset, ""),
+                "clone_jobs": "How many git clones run at once (8–16 suits GitHub; lower it on slow links).",
+                "build_slots": "How many heavy builds (Spike, buildroot, ...) run at once, each with make -j$(nproc).",
+                "pixi_env": "'lean' skips FireSim/FireMarshal packages (same as --use-lean-pixi).",
+                "build_circt": "Build CIRCT from source instead of downloading a prebuilt release.",
+            }[r.key]
+        if r.kind == "step":
+            return "Setup step; --skip N / --skip-<step> on the command line still override this."
+        if r.kind == "group":
+            return "Enter opens or closes this group; 'a' sets every item in it on or off."
+        if r.kind == "comp":
+            c = self.comps[r.key]
+            why = sel.reasons.get(c.path)
+            extra = " [b]=clone and compile, [c]=clone only." if c.sbt_generator else ""
+            return f"{c.path}: {c.desc}." + (f" Forced on: {why}." if why else "") + extra
+        return "Start setup with this configuration (you can save it for next time afterwards)."
+
+    def line_for(self, r: Row, sel):
+        cfg = self.cfg
+        if r.kind == "setting":
+            val = {"preset": cfg.preset, "clone_jobs": cfg.clone_jobs, "build_slots": cfg.build_slots,
+                   "pixi_env": cfg.pixi_env, "build_circt": "yes" if cfg.build_circt else "no"}[r.key]
+            label = {"preset": "Preset", "clone_jobs": "Concurrent clones", "build_slots": "Concurrent builds",
+                     "pixi_env": "Pixi environment", "build_circt": "Build CIRCT from source"}[r.key]
+            return f"  {label:<26} ‹ {val} ›", 3
+        if r.kind == "group":
+            arrow = "▾" if r.key in self.open else "▸"
+            if r.key == "steps":
+                n = sum(sel.steps.values())
+                return f"{arrow} Setup steps  ({n}/{len(STEPS)} on)", 4
+            title = dict(GROUPS)[r.key]
+            items = self.items(r.key)
+            on = sum(1 for c in items if sel.states[c.path] != OFF)
+            return f"{arrow} {title}  ({on}/{len(items)} selected)", 4
+        if r.kind == "step":
+            num = next(n for k, n, _ in STEPS if k == r.key)
+            desc = next(d for k, _, d in STEPS if k == r.key)
+            on = sel.steps[r.key]
+            return f"    {'[x]' if on else '[ ]'} {num:>2}. {desc}", 1 if on else 0
+        if r.kind == "comp":
+            c = self.comps[r.key]
+            st = sel.states[c.path]
+            locked = c.core or (c.group == "toolchain" and c.needed_by)
+            mark = " · " if c.core else MARK[st]
+            forced = "*" if c.path in sel.reasons and not c.core else " "
+            text = f"    {mark}{forced}{c.label:<34} {c.desc}"
+            return text, 0 if locked else (1 if st == BUILD else 2 if st == CLONE else 0)
+        return "  [ Start setup ]", 1
+
+    def draw(self, scr) -> None:
+        scr.erase()
+        h, w = scr.getmaxyx()
+        sel = resolve(self.cfg, self.comps, self.cydir)
+        rows = self.rows()
+        self.cur = max(0, min(self.cur, len(rows) - 1))
+        body_h = max(1, h - 5)
+        if self.cur < self.top:
+            self.top = self.cur
+        if self.cur >= self.top + body_h:
+            self.top = self.cur - body_h + 1
+
+        def put(y, x, s, attr=0):
+            if 0 <= y < h:
+                try:
+                    scr.addnstr(y, x, s, max(0, w - x - 1), attr)
+                except curses.error:
+                    pass
+
+        put(0, 0, " Chipyard setup ".ljust(w - 1), curses.A_REVERSE | curses.A_BOLD)
+        for i, r in enumerate(rows[self.top:self.top + body_h]):
+            text, color = self.line_for(r, sel)
+            attr = curses.color_pair(color) if color else 0
+            if r.kind in ("group", "start"):
+                attr |= curses.A_BOLD
+            if self.top + i == self.cur:
+                attr |= curses.A_REVERSE
+            put(1 + i, 0, text.ljust(w - 1) if self.top + i == self.cur else text, attr)
+        put(h - 3, 0, "─" * (w - 1), curses.A_DIM)
+        put(h - 2, 0, self.describe(rows[self.cur], sel), curses.A_DIM)
+        put(h - 1, 0, HELP, curses.A_DIM)
+        scr.refresh()
+
+    # --- input -----------------------------------------------------------
+    def key(self, ch: int) -> None:
+        rows = self.rows()
+        r = rows[self.cur]
+        if ch in (curses.KEY_UP, ord("k")):
+            self.cur -= 1
+        elif ch in (curses.KEY_DOWN, ord("j")):
+            self.cur += 1
+        elif ch == curses.KEY_PPAGE:
+            self.cur -= 10
+        elif ch == curses.KEY_NPAGE:
+            self.cur += 10
+        elif ch == ord("q"):
+            self.result = False
+        elif ch == ord("s"):
+            self.result = True
+        elif ch == ord("p"):
+            self.change_setting("preset", 1)
+        elif ch in (curses.KEY_LEFT, curses.KEY_RIGHT, ord("h"), ord("l")):
+            d = 1 if ch in (curses.KEY_RIGHT, ord("l")) else -1
+            if r.kind == "setting":
+                self.change_setting(r.key, d)
+            elif r.kind == "comp":
+                self.toggle(r, back=d < 0)
+            elif r.kind == "step":
+                self.toggle(r)
+            elif r.kind == "group":
+                (self.open.add if d > 0 else self.open.discard)(r.key)
+        elif ch in (ord(" "), 10, 13, curses.KEY_ENTER):
+            if r.kind == "group":
+                self.open.symmetric_difference_update({r.key})
+            elif r.kind == "start":
+                self.result = True
+            elif r.kind == "setting":
+                self.change_setting(r.key, 1)
+            else:
+                self.toggle(r)
+        elif ch == ord("a"):
+            g = r.key if r.kind == "group" else (self.comps[r.key].group if r.kind == "comp" else None)
+            if g == "steps" or r.kind == "step":
+                on = not all(self.cfg.step(k) for k, _, _ in STEPS)
+                for k, _, _ in STEPS:
+                    self.cfg.steps[k] = on
+            elif g:
+                items = [c for c in self.items(g) if not c.core]
+                on = not all(self.cfg.choice(c) != OFF for c in items)
+                for c in items:
+                    self.cfg.choices[c.path] = (BUILD if c.sbt_generator else CLONE) if on else OFF
+
+    def toggle(self, r: Row, back: bool = False) -> None:
+        if r.kind == "step":
+            self.cfg.steps[r.key] = not self.cfg.step(r.key)
+        elif r.kind == "comp":
+            c = self.comps[r.key]
+            if not c.core:
+                self.cycle(c, back)
+
+
+def pick(cfg: SetupConfig, comps: Dict[str, Component], cydir: str) -> bool:
+    """Edit cfg in place. Returns False if the user quit."""
+    picker = Picker(cfg, comps, cydir)
+    curses.wrapper(picker.run)
+    return bool(picker.result)

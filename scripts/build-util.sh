@@ -26,6 +26,9 @@ module_prepare() ( # <submodule> [ignored-submodule..]
 
     dir="${SRCDIR}/${name}"
     echo "=>  Starting ${name} build"
+    if [ -n "${CY_SKIP_SUBMODULE_INIT:-}" ]; then
+        return 0
+    fi
     echo "==>  Initializing ${name} submodule"
     if [ $# -gt 0 ] ; then
 	(set -x; git submodule update --init "${dir}")

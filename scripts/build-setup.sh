@@ -9,6 +9,14 @@ CYDIR=$(git rev-parse --show-toplevel)
 # get helpful utilities
 source $CYDIR/scripts/utils.sh
 
+# By default, setup runs concurrently through setup/ (see setup/README.md),
+# which accepts every option below. --serial keeps this script's original
+# one-step-at-a-time flow.
+if [[ " $* " != *" --serial "* ]]; then
+    command -v python3 >/dev/null 2>&1 || die "python3 is required for Chipyard setup"
+    exec python3 "$CYDIR/setup/chipyard-setup.py" "$@"
+fi
+
 common_setup
 
 usage() {
@@ -115,6 +123,8 @@ do
             SKIP_LIST+=(10) ;;
         --skip-clean)
             SKIP_LIST+=(11) ;;
+        --serial)
+            ;;
         * )
             error "invalid option $1"
             usage 1 ;;

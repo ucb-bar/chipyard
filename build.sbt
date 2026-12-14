@@ -7,9 +7,28 @@ val scalaVersionFromChisel = if (sys.env.contains("USE_CHISEL7")) "2.13.18" else
 
 val chisel3Version = "3.6.1"
 
+// Used by setup/ (build-setup.sh): writes every project's base directory and
+// project dependencies as JSON so setup can compile each project as soon as
+// the submodules it needs are cloned.
+lazy val cySetupGraph = taskKey[Unit]("Write the sbt project graph for setup/ (internal)")
+
 // This gives us a nicer handle to the root project instead of using the
 // implicit one
 lazy val chipyardRoot = Project("chipyardRoot", file("."))
+  .settings(
+    cySetupGraph := {
+      val lb = loadedBuild.value
+      val root = (ThisBuild / baseDirectory).value
+      val out = sys.env.get("CHIPYARD_SETUP_GRAPH").map(file).getOrElse(root / "target" / "setup-graph.json")
+      def q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+      val entries = lb.allProjectRefs.sortBy(_._1.project).map { case (ref, p) =>
+        val base = IO.relativize(root, p.base).getOrElse(p.base.getAbsolutePath)
+        val deps = p.dependencies.map(d => q(d.project.project)).mkString(", ")
+        s"""  ${q(ref.project)}: {"base": ${q(base)}, "deps": [$deps]}"""
+      }
+      IO.write(out, entries.mkString("{\n", ",\n", "\n}\n"))
+    }
+  )
 
 // keep chisel/firrtl specific class files, rename other conflicts
 val chiselFirrtlMergeStrategy = CustomMergeStrategy.rename { dep =>
@@ -258,9 +277,12 @@ lazy val chipyard = {
     "fft-generator" -> fft_generator
   )
 
-  // Discover optional modules if their submodule is initialized
+  // Discover optional modules if their submodule is initialized. setup/ sets
+  // CHIPYARD_SBT_GENERATORS to the selected list instead, because it loads sbt
+  // before the selected submodules have finished cloning.
+  val selectedGenerators = sys.env.get("CHIPYARD_SBT_GENERATORS").map(_.split(",").map(_.trim).filter(_.nonEmpty).toSet)
   val discovered = optionalModules.filter { case (dir, _) =>
-    file(s"generators/$dir/.git").exists
+    selectedGenerators.map(_.contains(dir)).getOrElse(file(s"generators/$dir/.git").exists)
   }
 
   // Wire in project dependencies only for discovered modules
@@ -275,7 +297,7 @@ lazy val chipyard = {
       discovered.map { case (dir, _) =>
         // Resolve from repo root so paths are correct regardless of project base
         (ThisBuild / baseDirectory).value / s"generators/$dir/chipyard"
-      }.filter(_.exists)
+      }.filter(d => selectedGenerators.isDefined || d.exists)
   )
 
   cy

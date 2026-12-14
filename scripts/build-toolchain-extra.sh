@@ -24,11 +24,16 @@ usage() {
     echo "Options"
     echo "   --prefix -p PREFIX    : Install destination."
     echo "   --clean-after-install : Run make clean in calls to module_make and module_build"
+    echo "   --only COMPONENT      : Build only COMPONENT (repeatable). One of:"
+    echo "                           ${ALL_COMPONENTS[*]}"
+    echo "   --no-init             : Do not initialize submodules (they must already be checked out)"
     echo "   --help -h             : Display this message"
     exit "$1"
 }
 
 TOOLCHAIN="riscv-tools"
+ALL_COMPONENTS=(spike pk riscv-tests espresso libgloss libgemmini dramsim2 uart-tsi spike-devices)
+ONLY_COMPONENTS=()
 CLEANAFTERINSTALL=""
 RISCV=""
 FORCE=false
@@ -44,6 +49,13 @@ do
             RISCV=$(realpath $1) ;;
         --clean-after-install )
             CLEANAFTERINSTALL="true" ;;
+        --only )
+            shift
+            [[ " ${ALL_COMPONENTS[*]} " == *" $1 "* ]] || { error "unknown component $1"; usage 1; }
+            ONLY_COMPONENTS+=("$1") ;;
+        --no-init )
+            # read by module_prepare in build-util.sh
+            export CY_SKIP_SUBMODULE_INIT=1 ;;
         riscv-tools )
             TOOLCHAIN=$1 ;;
         * )
@@ -70,6 +82,14 @@ SRCDIR="$(pwd)/toolchains/${TOOLCHAIN}"
 [ -d "${SRCDIR}" ] || die "unsupported toolchain: ${TOOLCHAIN}"
 . ./scripts/build-util.sh
 
+# submodule_init PATH...: initialize superproject submodules unless --no-init
+submodule_init() {
+    if [ -z "${CY_SKIP_SUBMODULE_INIT:-}" ]; then
+        git submodule update --init "$@"
+    fi
+}
+
+build_spike() {
 echo '==>  Installing Spike'
 # disable boost explicitly for https://github.com/riscv-software-src/riscv-isa-sim/issues/834
 # since we don't have it in our requirements
@@ -81,10 +101,14 @@ CLEANAFTERINSTALL=""
 module_make riscv-isa-sim libfesvr.a
 cp -p "${SRCDIR}/riscv-isa-sim/build/libfesvr.a" "${RISCV}/lib/"
 CLEANAFTERINSTALL=$OLDCLEANAFTERINSTALL
+}
 
+build_pk() {
 echo '==>  Installing Proxy Kernel'
 CC= CXX= module_all riscv-pk --prefix="${RISCV}" --host=riscv${XLEN}-unknown-elf --with-arch=rv64gc_zifencei
+}
 
+build_riscv_tests() {
 echo '==>  Installing RISC-V tests'
 # to be compatible with multi-lib toolchain
 RISCV_TESTS_BASE_BMARKS="median qsort rsort towers vvadd memcpy multiply mm dhrystone spmv mt-vvadd mt-matmul mt-memcpy pmp"
@@ -130,48 +154,71 @@ module_run riscv-tests "${MAKE}" -C build/benchmarks -f "${RISCV_TESTS_SOURCE_DI
     RISCV_GCC_OPTS="${RISCV_TESTS_GCC_COMMON} -march=rv${XLEN}gcv" \
     ${RISCV_TESTS_VECTOR_TARGETS}
 install -p -m 644 "${RISCV_TESTS_BUILD_DIR}"/*.riscv "${RISCV_TESTS_INSTALL_DIR}"
+}
 
+build_espresso() {
 echo '==> Installing espresso logic minimizer'
 (
     cd $RDIR
-    git submodule update --init --checkout generators/constellation
+    submodule_init --checkout generators/constellation
     cd generators/constellation
     scripts/install-espresso.sh $RISCV
 )
+}
 
 # Common tools (not in any particular toolchain dir)
 
+build_libgloss() {
 echo '==>  Installing libgloss'
+cd $RDIR
 CC= CXX= SRCDIR="$(pwd)/toolchains" module_all libgloss --prefix="${RISCV}/riscv${XLEN}-unknown-elf" --host=riscv${XLEN}-unknown-elf --enable-multilib=yes
+}
 
+build_libgemmini() {
 cd $RDIR
 if [ $TOOLCHAIN == "riscv-tools" ]; then
     echo '==> Installing gemmini spike extensions'
-    git submodule update --init generators/gemmini
+    submodule_init generators/gemmini
     cd generators/gemmini
     git submodule update --init software/libgemmini
     make -C $RDIR/generators/gemmini/software/libgemmini install
 fi
+}
 
+build_dramsim2() {
 echo '==>  Installing DRAMSim2 Shared Library'
 cd $RDIR
-git submodule update --init tools/DRAMSim2
+submodule_init tools/DRAMSim2
 cd tools/DRAMSim2
 make clean
 make libdramsim.so
 cp libdramsim.so $RISCV/lib/
+}
 
+build_uart_tsi() {
 echo '==>  Installing uart_tsi bringup utility'
 cd $RDIR
-git submodule update --init generators/testchipip
+submodule_init generators/testchipip
 cd generators/testchipip/uart_tsi
 make
 cp uart_tsi $RISCV/bin
+}
 
+build_spike_devices() {
 echo '==>  Installing spike-devices'
 cd $RDIR
-git submodule update --init toolchains/riscv-tools/riscv-spike-devices
+submodule_init toolchains/riscv-tools/riscv-spike-devices
 cd toolchains/riscv-tools/riscv-spike-devices
 make install
+}
+
+# Components run in this order (libgemmini and spike-devices need Spike installed).
+[ ${#ONLY_COMPONENTS[@]} -gt 0 ] || ONLY_COMPONENTS=("${ALL_COMPONENTS[@]}")
+for component in "${ALL_COMPONENTS[@]}"; do
+    if [[ " ${ONLY_COMPONENTS[*]} " == *" $component "* ]]; then
+        cd "$RDIR"
+        "build_${component//-/_}"
+    fi
+done
 
 echo "Extra Toolchain Utilities/Tests Build Complete!"

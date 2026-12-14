@@ -33,3 +33,5 @@ tests/build/
 .pixi/*
 !.pixi/config.toml
 conda-reqs/chipyard-base.yaml.bak
+setup/logs/
+__pycache__/
