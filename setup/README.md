@@ -51,10 +51,10 @@ make_jobs = auto
 ctags = on
 
 [submodules]
-; off | clone | build   (build = clone and compile it into the chipyard sbt project)
-generators/gemmini = build
-generators/cva6 = clone
-software/coremark = clone
+; on | off   (an optional generator that is on is also compiled into chipyard)
+generators/gemmini = on
+generators/cva6 = on
+software/coremark = on
 ```
 
 Anything not listed follows the preset, including submodules added to
@@ -62,14 +62,14 @@ Chipyard after you saved the file.
 
 How much of each submodule gets set up:
 
-- Optional generators have three levels. **build** clones the generator and
-  compiles it into the `chipyard` sbt project. **clone** only clones it, and
-  sbt leaves it out. **off** skips it.
-- Every other submodule is either cloned or not.
+- Every submodule is on or off. An optional generator that is on is cloned
+  and compiled into the `chipyard` sbt project. There is no clone-only level:
+  `build.sbt` includes every optional generator that is checked out, so a
+  later `make` would compile it anyway.
 - Core submodules are always cloned and compiled. "Core" is read from
   `build.sbt`: every submodule holding a project that `chipyard` or `tapeout`
   needs, minus the optional generators.
-- Which generators are optional (and so offer **build**) is also read from
+- Which generators are optional (compiled into `chipyard` when on) is also read from
   `build.sbt`: the `"name" -> project` pairs in the `chipyard` project's
   `optionalModules` list.
 - Toolchain sources follow step 3 (see `--list-components` below).
@@ -127,6 +127,14 @@ pixi ─────┼──┬─ sbt          load build.sbt once, download d
     (`JAVA_HEAP_SIZE`); they run side by side only if memory allows both.
   - FireMarshal passes its own `-jN` to make, which bypasses a jobserver, so
     setup lends it a share of the pool's jobs (`MARSHAL_JLEVEL`) while it runs.
+- **FireSim.** Its own `build-setup.sh` fetches its submodules one at a time;
+  setup fetches them in parallel first, so that script has nothing left to
+  fetch. rocket-chip's nested chisel checkout (1.9 GB, unused by FireSim's
+  build) is skipped. FireSim's sbt precompile waits for the FPGA platform
+  repos, because FireSim's `sbt-git` plugin checks `git status` at load and
+  fails on a half-cloned submodule. Cloning them after its sbt has loaded
+  instead was tried: the precompile finishes earlier, but FireSim's own setup
+  (which needs the platform repos) then finishes later by about as much.
 - **Failures.** A failure skips only what depends on it. Everything else
   carries on, and at the end setup prints the tail of each failed task's log.
 
@@ -155,7 +163,7 @@ failed setup.
 - **A generator or library compiled by sbt:** add the submodule and its sbt
   project to `build.sbt`, as you would without setup. If `chipyard` depends
   on it, it becomes core. If you add it to `optionalModules`, it becomes an
-  optional generator with off / clone / build.
+  optional generator, on or off in the picker.
 - **A toolchain component:** add a `component NAME --src SUBMODULE [--after
   COMPONENT]` line and a `build_NAME` function to
   `scripts/build-toolchain-extra.sh`.

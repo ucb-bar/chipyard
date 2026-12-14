@@ -15,9 +15,9 @@ Looked up in this order: --config PATH, $CHIPYARD_SETUP_CONFIG,
     firesim = off
 
     [submodules]
-    ; off | clone | build   (build: also compile it with the chipyard sbt project)
-    generators/gemmini = build
-    software/coremark = clone
+    ; on | off   (an optional generator that is on is also compiled into chipyard)
+    generators/gemmini = on
+    software/coremark = on
 """
 from __future__ import annotations
 
@@ -75,9 +75,12 @@ class SetupConfig:
         if comp.core:
             return BUILD
         st = self.choices.get(comp.path, comp.presets.get(self.preset, OFF))
-        if st == BUILD and not comp.sbt_generator:
-            st = CLONE
-        return st
+        if st == OFF:
+            return OFF
+        # A generator that is cloned is also compiled: build.sbt includes every
+        # optional generator whose submodule is checked out, so later `make`
+        # runs would compile it anyway. Everything else is just cloned.
+        return BUILD if comp.sbt_generator else CLONE
 
     def apply_preset(self, preset: str) -> None:
         self.preset = preset
@@ -178,9 +181,9 @@ def load(path: str) -> SetupConfig:
     if cp.has_section("submodules"):
         for k, v in cp["submodules"].items():
             v = v.strip().lower()
-            v = {"on": CLONE, "true": CLONE, "false": OFF}.get(v, v)
+            v = {"on": CLONE, "true": CLONE, "yes": CLONE, "false": OFF, "no": OFF}.get(v, v)
             if v not in STATES:
-                raise SystemExit(f"{path}: submodule {k} = {v}: expected off, clone or build")
+                raise SystemExit(f"{path}: submodule {k} = {v}: expected on or off")
             cfg.choices[k.strip("/")] = v
     return cfg
 
@@ -204,7 +207,7 @@ def save(cfg: SetupConfig, comps: Dict[str, Component], path: str) -> None:
     ]
     for k, n, desc in STEPS:
         lines.append(f"{k} = {'on' if cfg.step(k) else 'off'}    ; {n}. {desc}")
-    lines += ["", "[submodules]", "; off | clone | build  (build: also compile it into the chipyard sbt project)"]
+    lines += ["", "[submodules]", "; on | off  (an optional generator that is on is also compiled into chipyard)"]
     for g, title in GROUPS:
         if g in ("core", "toolchain"):
             continue
@@ -213,7 +216,7 @@ def save(cfg: SetupConfig, comps: Dict[str, Component], path: str) -> None:
             continue
         lines.append(f"; {title}")
         for c in sorted(items, key=lambda c: c.path):
-            lines.append(f"{c.path} = {cfg.choice(c)}")
+            lines.append(f"{c.path} = {'off' if cfg.choice(c) == OFF else 'on'}")
     path = os.path.expanduser(path)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w") as f:

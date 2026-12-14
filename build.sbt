@@ -7,6 +7,20 @@ val scalaVersionFromChisel = if (sys.env.contains("USE_CHISEL7")) "2.13.18" else
 
 val chisel3Version = "3.6.1"
 
+// sbt >= 1.9 refuses to compile with a Scala compiler older than the
+// scala-library its dependencies pull in (SIP-51). Several submodules pin
+// Scala 2.13.10 in their own build.sbt (icenet, constellation, bar-fetchers,
+// cva6, ibex, riscv-sodor, radiance, FireSim's midas targetutils), which
+// overrides the scalaVersion set here, while chisel 6 pulls in a newer
+// scala-library. sbt 1.8.2 never checked; this keeps that behavior (and the
+// newer library is what runs). Drop it once those pins are raised upstream.
+ThisBuild / allowUnsafeScalaLibUpgrade := true
+
+// Build pipelining: a project starts compiling once its dependencies are
+// type-checked, without waiting for their bytecode. Measured on a clean
+// pre-compile: 46s -> 38s. Projects defining macros must not export early.
+ThisBuild / usePipelining := true
+
 // Used by setup/ (build-setup.sh): writes every project's base directory and
 // project dependencies as JSON so setup can compile each project as soon as
 // the submodules it needs are cloned.
@@ -170,6 +184,7 @@ lazy val hardfloat = {
 }
 
 lazy val rocketMacros  = (project in rocketChipDir / "macros")
+  .settings(exportPipelining := false) // defines macros
   .settings(commonSettings)
   .settings(scalaTestSettings)
 
@@ -446,10 +461,12 @@ lazy val tapeout = (project in file("./tools/tapeout/"))
   .settings(libraryDependencies ++= Seq("com.typesafe.play" %% "play-json" % "2.9.2"))
 
 lazy val fixedpoint = freshProject("fixedpoint", file("./tools/fixedpoint"))
+  .settings(exportPipelining := false) // defines macros
   .settings(chiselSettings)
   .settings(commonSettings)
 
 lazy val dsptools = freshProject("dsptools", file("./tools/dsptools"))
+  .settings(exportPipelining := false) // defines macros
   .dependsOn(fixedpoint)
   .settings(
     chiselSettings,

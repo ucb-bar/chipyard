@@ -119,8 +119,10 @@ def build(plan: Plan) -> List[Task]:
         p.add("firesim", lambda ctx: run_firesim(ctx, p),
               deps=[pixi, "firesim:sim-src", "firesim:platforms"], priority=2)
         if p.step("firesim-precompile"):
-            # Not before platforms: FireSim's sbt-git plugin runs `git status` over the
-            # whole FireSim tree at load, which fails while a submodule is mid-clone.
+            # Not before platforms: FireSim's sbt-git plugin (via its docs plugins) runs
+            # `git status` over the whole FireSim tree at load, which fails on a
+            # half-cloned submodule. (Cloning them after its sbt loads instead was
+            # measured: the finish time does not improve, see README.)
             p.add("firesim-precompile", lambda ctx: run_firesim_precompile(ctx, p),
                   deps=[pixi, "firesim:sim-src", "firesim:platforms"], pool="jvm", priority=2)
 
@@ -380,7 +382,11 @@ def _closure(graph: Dict[str, dict], roots: List[str]) -> List[str]:
 def run_sbt_lane(ctx: TaskCtx, p: Plan) -> None:
     cy = p.cydir
     paths = list(p.comps)
-    gens = sorted(os.path.basename(x) for x in p.sel.sbt_generators() if x.startswith("generators/"))
+    # The optional generators build.sbt will see once setup is done: the selected
+    # ones plus any already checked out (a later `make` detects those by .git), so
+    # setup compiles exactly what later builds use.
+    present = [x for x, c in p.comps.items() if c.sbt_generator and os.path.exists(os.path.join(cy, x, ".git"))]
+    gens = sorted({os.path.basename(x) for x in p.sel.sbt_generators() + present if x.startswith("generators/")})
     graph_file = os.path.join(p.logdir, "sbt-graph.json")
     env = dict(ctx.env, CHIPYARD_SBT_GENERATORS=",".join(gens), CHIPYARD_SETUP_GRAPH=graph_file)
 
@@ -438,22 +444,38 @@ def run_sbt_lane(ctx: TaskCtx, p: Plan) -> None:
                     ctx.status(f"{pending[0]}: waiting for {', '.join(waiting)}")
                     ctx.wait_for_change(5.0)
                 continue
-            proj = ready[0]
-            # A submodule that arrived after sbt loaded may carry its own build.sbt.
-            stale = [s for s in need[proj] if s not in loaded_with and _has_sbt_files(cy, graph, s)]
+            # Compile everything that is ready in one command, so sbt compiles
+            # independent projects in parallel (one command per project would
+            # leave all but one core idle).
+            stale = sorted({s for q in ready for s in need[q]
+                            if s not in loaded_with and _has_sbt_files(cy, graph, s)})
             if stale:
-                ctx.log(f"reloading the sbt build to pick up {', '.join(sorted(stale))}")
+                # A submodule that arrived after sbt loaded may carry its own build.sbt.
+                ctx.log(f"reloading the sbt build to pick up {', '.join(stale)}")
                 now = {s for s in paths if cloned(s)}
                 if not any(server.exec("reload") for _ in range(3)):
                     raise TaskError("sbt reload failed")
                 loaded_with = now
-            if not server.exec(f"{proj}/compile"):
-                failed.append(proj)
-                dependents = [q for q in pending if proj in _closure(graph, [q]) and q != proj]
-                for q in dependents:
+            ctx.status(f"compiling {len(ready)} projects")
+            if len(ready) == 1:
+                ok = server.exec(f"{ready[0]}/compile")
+            else:
+                ok = server.exec("all " + " ".join(f"{q}/compile" for q in ready))
+            if ok:
+                for q in ready:
                     pending.remove(q)
+                continue
+            # Something failed: find what, one project at a time (dependencies first;
+            # projects that did compile are no-ops thanks to incremental compilation).
+            for q in [q for q in order if q in ready]:
+                if q not in pending:
+                    continue
+                pending.remove(q)
+                if not server.exec(f"{q}/compile"):
                     failed.append(q)
-            pending.remove(proj)
+                    for d in [x for x in pending if q in _closure(graph, [x])]:
+                        pending.remove(d)
+                        failed.append(d)
         if failed:
             raise TaskError(f"sbt compile failed for: {', '.join(failed)}")
     except SbtError as e:

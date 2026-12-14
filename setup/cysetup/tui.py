@@ -14,7 +14,7 @@ from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEPS, Component
 from .config import AUTO, SIZES, SetupConfig, resolve
 from .resources import auto_sizes
 
-MARK = {OFF: "[ ]", CLONE: "[c]", BUILD: "[b]"}
+MARK = {OFF: "[ ]", CLONE: "[x]", BUILD: "[x]"}
 HELP = ("↑/↓ move  space toggle  ←/→ change  enter open/close group  "
         "a all/none in group  p preset  s start  q quit")
 
@@ -56,10 +56,7 @@ class Picker:
         return rows
 
     def cycle(self, c: Component, back: bool = False) -> None:
-        order = [BUILD, CLONE, OFF] if c.sbt_generator else [CLONE, OFF]
-        cur = self.cfg.choice(c)
-        i = order.index(cur) if cur in order else 0
-        self.cfg.choices[c.path] = order[(i + (-1 if back else 1)) % len(order)]
+        self.cfg.choices[c.path] = CLONE if self.cfg.choice(c) == OFF else OFF
 
     def change_setting(self, key: str, delta: int) -> None:
         cfg = self.cfg
@@ -107,7 +104,7 @@ class Picker:
         if r.kind == "comp":
             c = self.comps[r.key]
             why = sel.reasons.get(c.path)
-            extra = " [b]=clone and compile, [c]=clone only." if c.sbt_generator else ""
+            extra = " On: cloned and compiled into the chipyard sbt project." if c.sbt_generator else ""
             return f"{c.path}: {c.desc}." + (f" Forced on: {why}." if why else "") + extra
         return "Start setup with this configuration (you can save it for next time afterwards)."
 
@@ -145,7 +142,7 @@ class Picker:
             mark = " · " if c.core else MARK[st]
             forced = "*" if c.path in sel.reasons and not c.core else " "
             text = f"    {mark}{forced}{c.label:<34} {c.desc}"
-            return text, 0 if locked else (1 if st == BUILD else 2 if st == CLONE else 0)
+            return text, 0 if locked else (1 if st != OFF else 0)
         return "  [ Start setup ]", 1
 
     def draw(self, scr) -> None:
@@ -228,7 +225,7 @@ class Picker:
                 items = [c for c in self.items(g) if not c.core]
                 on = not all(self.cfg.choice(c) != OFF for c in items)
                 for c in items:
-                    self.cfg.choices[c.path] = (BUILD if c.sbt_generator else CLONE) if on else OFF
+                    self.cfg.choices[c.path] = CLONE if on else OFF
 
     def toggle(self, r: Row, back: bool = False) -> None:
         if r.kind == "step":

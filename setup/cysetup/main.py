@@ -142,8 +142,7 @@ def describe(sel, comps) -> List[str]:
            "skipped steps: " + (", ".join(f"{n}.{k}" for k, n, _ in STEPS if not sel.steps[k]) or "none")]
     for g, title in GROUPS:
         items = [c for c in comps.values() if c.group == g]
-        on = [f"{c.label}{'' if sel.states[c.path] != CLONE or not c.sbt_generator else ' (clone only)'}"
-              for c in sorted(items, key=lambda c: c.path) if sel.states[c.path] != OFF]
+        on = [c.label for c in sorted(items, key=lambda c: c.path) if sel.states[c.path] != OFF]
         if g == "core":
             out.append(f"{title}: {len(on)} submodules")
         elif items:
