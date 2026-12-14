@@ -156,7 +156,7 @@ REGISTRY: Dict[str, Component] = {c.path: c for c in [
        recursive=False, presets=_ALL, needed_by=("marshal",), priority=3),
     _c("software/baremetal-ide", "software", "Baremetal IDE", presets=_FULL, priority=4),
     _c("software/embench/embench-iot", "software", "Embench IoT benchmarks", priority=4),
-    _c("software/firesim-paper-workloads", "software", "FireSim paper workloads", presets=_FULL, priority=4),
+    _c("software/firesim-paper-workloads", "software", "FireSim paper workloads", priority=4),
     _c("software/tacit_decoder", "software", "Tacit trace decoder", presets=_FULL, priority=4),
     _c("software/coremark", "software", "CoreMark benchmark", presets=_FULL, priority=4),
     _c("software/nvdla-workload", "software", "NVDLA workloads", priority=4),
