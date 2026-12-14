@@ -5,7 +5,8 @@
     pixi ─────┼────────┼── sbt: load build → resolve deps → compile each project
               │        │        as soon as its submodules are cloned
               │        ├── toolchain:<component> (spike, pk, tests, ...)
-              │        ├── firesim → firesim-precompile
+              │        ├── firesim:sim-src → firesim:platforms ─┬─ firesim
+              │        │                                         └─ firesim-precompile
               │        ├── marshal → marshal-precompile
               │        └── circt, ctags
               └─────────────────────────────── clean (last)
@@ -18,30 +19,15 @@ import os
 import platform
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
-from .components import BUILD, OFF, Component, owner_submodule
+from .components import BUILD, CLONE, OFF, Component, owner_submodule, toolchain_components
 from .config import Selection, SetupConfig
 from .sbt import SbtError, SbtServer, sbt_cmd, sbt_env
-from .scheduler import DONE, FAILED, SKIPPED, Scheduler, Task, TaskCtx, TaskError
+from .scheduler import DONE, FAILED, RUNNING, SKIPPED, Scheduler, Task, TaskCtx, TaskError
 
 SBT_TARGETS = ["chipyard", "tapeout"]
 GIT_RETRIES = 3
-
-# Toolchain components (scripts/build-toolchain-extra.sh --only), with the
-# submodules each needs and the components that must be installed first.
-TOOLCHAIN = [
-    ("spike", ["toolchains/riscv-tools/riscv-isa-sim"], []),
-    ("pk", ["toolchains/riscv-tools/riscv-pk"], []),
-    ("riscv-tests", ["toolchains/riscv-tools/riscv-tests"], []),
-    ("espresso", ["generators/constellation"], []),
-    ("libgloss", ["toolchains/libgloss"], []),
-    ("libgemmini", ["generators/gemmini"], ["spike"]),
-    ("dramsim2", ["tools/DRAMSim2"], []),
-    ("uart-tsi", ["generators/testchipip"], ["spike"]),  # needs fesvr headers
-    ("spike-devices", ["toolchains/riscv-tools/riscv-spike-devices"], ["spike"]),
-]
-
 
 @dataclass
 class Options:
@@ -103,16 +89,17 @@ def build(plan: Plan) -> List[Task]:
 
     # ---- toolchain -------------------------------------------------------------
     if p.step("toolchain"):
-        for comp, subs, after in TOOLCHAIN:
+        for comp, subs, after in toolchain_components(cy):
             if any(p.sel.states.get(s, OFF) == OFF for s in subs if s in p.comps):
                 continue  # e.g. gemmini not selected: no Gemmini spike extension
-            deps = [pixi] + p.clone_deps(subs) + [f"toolchain:{a}" for a in after]
+            deps = [pixi] + p.clone_deps(subs) + [f"toolchain:{a}" for a in after
+                                                  if any(t.name == f"toolchain:{a}" for t in p.tasks)]
             p.add(f"toolchain:{comp}", (lambda comp: lambda ctx: run_toolchain(ctx, p, comp))(comp),
                   deps=deps, pool="cpu", priority=3)
 
     # ---- sbt ---------------------------------------------------------------------
     if p.step("precompile"):
-        p.add("sbt", lambda ctx: run_sbt_lane(ctx, p), deps=[pixi], priority=1)
+        p.add("sbt", lambda ctx: run_sbt_lane(ctx, p), deps=[pixi], pool="jvm", priority=1)
 
     # ---- ctags ---------------------------------------------------------------------
     if p.step("ctags"):
@@ -120,24 +107,30 @@ def build(plan: Plan) -> List[Task]:
               deps=[pixi] + p.clone_deps(clone_paths), priority=6)
 
     # ---- firesim -------------------------------------------------------------------
+    # FireSim's own build-setup.sh fetches its submodules one by one; fetch them here
+    # in parallel first, and its submodule update then has nothing left to do. Its sbt
+    # precompile runs alongside build-setup.sh (HDK setup, ctags), not after it.
     if p.step("firesim"):
+        fs = p.clone_deps(["sims/firesim"])
+        p.add("firesim:sim-src", lambda ctx: fetch_firesim_subs(ctx, p, FIRESIM_SIM_SUBS),
+              deps=fs, pool="net", priority=1)  # separate so a sim/ failure is named clearly
+        p.add("firesim:platforms", lambda ctx: fetch_firesim_subs(ctx, p, None),
+              deps=fs + ["firesim:sim-src"], pool="net", priority=6)
         p.add("firesim", lambda ctx: run_firesim(ctx, p),
-              deps=[pixi] + p.clone_deps(["sims/firesim"]), pool="net", priority=2)
+              deps=[pixi, "firesim:sim-src", "firesim:platforms"], priority=2)
         if p.step("firesim-precompile"):
-            p.add("firesim-precompile", lambda ctx: ctx.sh(
-                "set -e; cd sims/firesim && source sourceme-manager.sh --skip-ssh-setup && "
-                'cd sim && make sbt SBT_COMMAND="compile"'), deps=["firesim"], priority=4)
+            # Not before platforms: FireSim's sbt-git plugin runs `git status` over the
+            # whole FireSim tree at load, which fails while a submodule is mid-clone.
+            p.add("firesim-precompile", lambda ctx: run_firesim_precompile(ctx, p),
+                  deps=[pixi, "firesim:sim-src", "firesim:platforms"], pool="jvm", priority=2)
 
     # ---- firemarshal -------------------------------------------------------------
     if p.step("marshal"):
         p.add("marshal", lambda ctx: ctx.sh(["./init-submodules.sh"], cwd=os.path.join(cy, "software/firemarshal")),
               deps=p.clone_deps(["software/firemarshal"]), pool="net", priority=2)
         if p.step("marshal-precompile"):
-            v = " -v" if p.opts.verbose else ""
-            p.add("marshal-precompile", lambda ctx: ctx.sh(
-                f"set -e; source {cy}/scripts/fix-open-files.sh; cd software/firemarshal; "
-                f"./marshal{v} build br-base.json; ./marshal{v} build bare-base.json"),
-                deps=["marshal", pixi], pool="cpu", priority=4)
+            p.add("marshal-precompile", lambda ctx: run_marshal_precompile(ctx, p),
+                  deps=["marshal", pixi], pool="cpu", priority=4)
 
     # ---- circt ---------------------------------------------------------------------
     if p.step("circt"):
@@ -226,9 +219,43 @@ def git_init(ctx: TaskCtx, p: Plan, paths: List[str]) -> None:
         _git(ctx, ["submodule", "init", "--", *paths])
 
 
-def clone(ctx: TaskCtx, p: Plan, c: Component) -> None:
+# What sbt writes into a project's folder, even before its submodule is cloned.
+SBT_LEFTOVERS = ("target", ".bsp", ".bloop", "project")
+
+
+def _clear_sbt_leftovers(ctx: TaskCtx, path: str) -> None:
+    """sbt (loaded before every clone finishes) may already have made target/
+    folders inside a submodule that is not cloned yet; git will not clone into
+    a non-empty folder. Remove them if that is all the folder holds."""
+    import shutil
+    if not os.path.isdir(path) or os.path.exists(os.path.join(path, ".git")):
+        return
+
+    def only_leftovers(d: str) -> bool:
+        # Directories only, each a known sbt output folder or holding only those
+        # (projects based in a subfolder, e.g. diplomacy/diplomacy/target).
+        for e in os.listdir(d):
+            full = os.path.join(d, e)
+            if not os.path.isdir(full) or os.path.islink(full):
+                return False
+            if e not in SBT_LEFTOVERS and not only_leftovers(full):
+                return False
+        return True
+
+    if os.listdir(path) and only_leftovers(path):
+        ctx.log(f"removing sbt build output left in {os.path.relpath(path, ctx.sched.cydir)} before cloning")
+        for e in os.listdir(path):
+            shutil.rmtree(os.path.join(path, e), ignore_errors=True)
+
+
+def clone(ctx: TaskCtx, p: Plan, c: Component, init: bool = False) -> None:
     cy = p.cydir
-    _git(ctx, ["submodule", "update", "--", c.path])
+    _clear_sbt_leftovers(ctx, os.path.join(cy, c.path))
+    if init:  # added mid-run: not registered by git-init, and maybe parked (update=none)
+        key = f"submodule.{c.name}.update"
+        if ctx.sh(["git", "config", "--local", "--get", key], check=False, capture=True).strip() == "none":
+            ctx.sh(["git", "config", "--local", "--unset-all", key], check=False)
+    _git(ctx, ["submodule", "update", *(["--init"] if init else []), "--", c.path])
     if c.recursive:
         _git(ctx, ["submodule", "update", "--init", "--recursive", "--jobs", "4"], cwd=os.path.join(cy, c.path))
     for where, args in c.recipe:
@@ -244,9 +271,70 @@ def run_toolchain(ctx: TaskCtx, p: Plan, comp: str) -> None:
             "--only", comp, "--no-init"], env=env)
 
 
+# FireSim's own sbt build (sims/firesim/sim) and the submodules it compiles from.
+FIRESIM_SIM_SUBS = ["sim/rocket-chip", "sim/berkeley-hardfloat", "sim/diplomacy", "sim/cde"]
+# Nested submodules FireSim never uses: rocket-chip's chisel checkout (1.9 GB of history,
+# about 2 min to clone) is only for rocket-chip's own mill build; FireSim gets chisel
+# from Maven. Parked with update=none, as FireSim itself parks target-design/chipyard.
+FIRESIM_PARKED = {"sim/rocket-chip": ["dependencies/chisel"]}
+
+
+def fetch_firesim_subs(ctx: TaskCtx, p: Plan, subs: Optional[List[str]]) -> None:
+    """Fetch FireSim's submodules (`subs`, or all the rest when None) in parallel."""
+    import subprocess
+    fs = os.path.join(p.cydir, "sims/firesim")
+    if subs is None:
+        # Submodules actually in the tree (.gitmodules also lists stale ones, e.g. FlameGraph).
+        out = subprocess.run(["git", "ls-files", "--stage"], cwd=fs, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL).stdout.decode()
+        gitlinks = [ln.split("\t", 1)[1] for ln in out.splitlines() if ln.startswith("160000 ")]
+        subs = [x for x in gitlinks if x not in FIRESIM_SIM_SUBS and not x.startswith("target-design")]
+    if not subs:
+        return
+    jobs = str(max(1, min(8, p.cfg.clone_jobs)))
+    _git(ctx, ["submodule", "update", "--init", "--jobs", jobs, "--", *subs], cwd=fs)
+    for sub in subs:
+        parked = FIRESIM_PARKED.get(sub, [])
+        if parked:
+            _git(ctx, ["submodule", "init"], cwd=os.path.join(fs, sub))
+        for name in parked:
+            ctx.sh(["git", "config", f"submodule.{name}.update", "none"], cwd=os.path.join(fs, sub))
+    _git(ctx, ["submodule", "update", "--init", "--recursive", "--jobs", jobs, "--", *subs], cwd=fs)
+
+
 def run_firesim(ctx: TaskCtx, p: Plan) -> None:
+    # Its build-setup.sh also runs gen-tags.sh, so no second ctags pass here.
     ctx.sh([os.path.join(p.cydir, "scripts/firesim-setup.sh")])
-    ctx.sh([os.path.join(p.cydir, "sims/firesim/gen-tags.sh")], cwd=os.path.join(p.cydir, "sims/firesim"))
+
+
+def run_firesim_precompile(ctx: TaskCtx, p: Plan) -> None:
+    # Runs before FireSim's env.sh exists; the Pixi env already provides java and make.
+    sim = os.path.join(p.cydir, "sims/firesim/sim")
+    os.makedirs(os.path.join(sim, ".java_tmp"), exist_ok=True)
+    ctx.sh(["make", "sbt", "SBT_COMMAND=compile"], cwd=sim, env=dict(ctx.env, FIRESIM_ENV_SOURCED="1"))
+
+
+def run_marshal_precompile(ctx: TaskCtx, p: Plan) -> None:
+    # FireMarshal runs make -j$(jlevel) itself, which ignores the shared jobserver,
+    # so borrow that many jobs from the pool for the duration of the build.
+    js = ctx.sched.jobserver
+    extra = 0
+    if js:
+        # All of the pool if nothing else is building, else an even share.
+        builds = 1 + sum(1 for t in ctx.sched.tasks.values()
+                         if t.state == RUNNING and t.pool == "cpu" and t is not ctx.task)
+        extra = js.reserve(max(0, js.target // builds - 1))
+    env = dict(ctx.env)
+    if js:
+        env["MARSHAL_JLEVEL"] = str(extra + 1)
+        ctx.log(f"FireMarshal gets {extra + 1} of the shared compile jobs")
+    v = " -v" if p.opts.verbose else ""
+    try:
+        ctx.sh(f"set -e; source {p.cydir}/scripts/fix-open-files.sh; cd software/firemarshal; "
+               f"./marshal{v} build br-base.json; ./marshal{v} build bare-base.json", env=env)
+    finally:
+        if js:
+            js.release(extra)
 
 
 def run_circt(ctx: TaskCtx, p: Plan, from_source: bool) -> None:
@@ -327,6 +415,7 @@ def run_sbt_lane(ctx: TaskCtx, p: Plan) -> None:
             return out
 
         need = {proj: owners(proj) for proj in order}
+        _add_missed_clones(ctx, p, {s for q in order for s in need[q]}, need)
         ctx.log(f"compiling {len(order)} sbt projects as their submodules arrive: {' '.join(order)}")
 
         # Download library dependencies while clones are still running.
@@ -371,6 +460,27 @@ def run_sbt_lane(ctx: TaskCtx, p: Plan) -> None:
         raise TaskError(str(e))
     finally:
         server.shutdown()
+
+
+def _add_missed_clones(ctx: TaskCtx, p: Plan, needed: Set[str], need: Dict[str, Set[str]]) -> None:
+    """sbt's real graph is the authority. If it needs a submodule this run is not
+    setting up (build.sbt was read wrong, or the user turned it off), clone it now."""
+    cy = p.cydir
+    missed = sorted(s for s in needed if p.clone_task(s) is None
+                    and not os.path.exists(os.path.join(cy, s, ".git")))
+    for sub in missed:
+        users = sorted(q for q, subs in need.items() if sub in subs)
+        why = f"sbt needs it for {', '.join(users[:3])}{' ...' if len(users) > 3 else ''}"
+        if not p.step("submodules"):
+            raise TaskError(f"{sub} is not checked out but {why}; run without --skip 2, "
+                            f"or: git submodule update --init {sub}")
+        ctx.log(f"warning: {sub} was not selected, but {why}; cloning it now "
+                f"(setup's reading of build.sbt missed this dependency)")
+        p.sel.states[sub] = CLONE
+        p.sel.reasons[sub] = why
+        c = p.comps[sub]
+        ctx.sched.add(Task(name=f"clone:{sub}", run=(lambda c: lambda cx: clone(cx, p, c, init=True))(c),
+                           deps=["git-init"], pool="net", priority=0))
 
 
 def _has_sbt_files(cy: str, graph: Dict[str, dict], sub: str) -> bool:

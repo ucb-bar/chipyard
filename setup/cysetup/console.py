@@ -19,7 +19,7 @@ import signal
 import sys
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 _CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Za-z0-9]|\x1b[=>]|\x1b\][^\x07]*\x07")
 _SGR = re.compile(r"\x1b\[[0-9;]*m")
@@ -66,6 +66,7 @@ class Console:
         # name -> (start time, status text)
         self.running: Dict[str, Tuple[float, str]] = {}
         self.counts = {"done": 0, "failed": 0, "skipped": 0, "total": 0}
+        self.extra: Optional[Callable[[], str]] = None  # e.g. the jobserver's current size
         self.t0 = time.time()
         self.footer_h = 0
         self.rows, self.cols = 24, 80
@@ -187,7 +188,8 @@ class Console:
         head = (f" {len(self.running)} running · {c['done']}/{c['total']} done"
                 + (f" · {c['failed']} failed" if c["failed"] else "")
                 + (f" · {c['skipped']} skipped" if c["skipped"] else "")
-                + f" · {fmt_time(now - self.t0)} elapsed")
+                + f" · {fmt_time(now - self.t0)} elapsed"
+                + (f" · {self.extra()}" if self.extra else ""))
         lines = [head]
         items = sorted(self.running.items(), key=lambda kv: kv[1][0])
         room = max_lines - 1

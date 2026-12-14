@@ -6,11 +6,13 @@ collapsed until opened, and each one shows what it is set to.
 from __future__ import annotations
 
 import curses
+import os
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEPS, Component
-from .config import SetupConfig, resolve
+from .config import AUTO, SIZES, SetupConfig, resolve
+from .resources import auto_sizes
 
 MARK = {OFF: "[ ]", CLONE: "[c]", BUILD: "[b]"}
 HELP = ("↑/↓ move  space toggle  ←/→ change  enter open/close group  "
@@ -33,13 +35,14 @@ class Picker:
         self.cur = 0
         self.top = 0
         self.result: Optional[bool] = None
+        self.sizes = auto_sizes(dict(os.environ))  # what "auto" means on this machine
 
     # --- model -----------------------------------------------------------
     def items(self, group: str) -> List[Component]:
         return sorted((c for c in self.comps.values() if c.group == group), key=lambda c: c.path)
 
     def rows(self) -> List[Row]:
-        rows = [Row("setting", "preset"), Row("setting", "clone_jobs"), Row("setting", "build_slots"),
+        rows = [Row("setting", "preset"), Row("setting", "clone_jobs"), Row("setting", "build_slots"), Row("setting", "make_jobs"),
                 Row("setting", "pixi_env"), Row("setting", "build_circt"), Row("group", "steps")]
         if "steps" in self.open:
             rows += [Row("step", k, 1) for k, _, _ in STEPS]
@@ -63,10 +66,12 @@ class Picker:
         if key == "preset":
             names = list(PRESETS)
             cfg.apply_preset(names[(names.index(cfg.preset) + delta) % len(names)])
-        elif key == "clone_jobs":
-            cfg.clone_jobs = max(1, min(32, cfg.clone_jobs + delta))
-        elif key == "build_slots":
-            cfg.build_slots = max(1, min(8, cfg.build_slots + delta))
+        elif key in SIZES:
+            # auto <-> numbers around what auto picks on this machine
+            auto, hi = self.sizes[key], {"clone_jobs": 32, "build_slots": 8, "make_jobs": self.sizes["make_jobs"]}[key]
+            cur = getattr(cfg, key) or auto
+            new = max(1, min(hi, cur + delta))
+            setattr(cfg, key, AUTO if new == auto else new)
         elif key == "pixi_env":
             cfg.pixi_env = "lean" if cfg.pixi_env == "default" else "default"
         elif key == "build_circt":
@@ -87,8 +92,11 @@ class Picker:
         if r.kind == "setting":
             return {
                 "preset": "Defaults for everything you have not changed. " + PRESETS.get(self.cfg.preset, ""),
-                "clone_jobs": "How many git clones run at once (8–16 suits GitHub; lower it on slow links).",
-                "build_slots": "How many heavy builds (Spike, buildroot, ...) run at once, each with make -j$(nproc).",
+                "clone_jobs": "How many git clones run at once. auto: 4-16 by CPU count (GitHub throttles beyond).",
+                "build_slots": "How many native builds (Spike, buildroot, ...) run at once. auto: as many as "
+                               "fit in free memory next to the sbt JVMs.",
+                "make_jobs": "Compile jobs shared by all builds. auto: every usable CPU; setup always gives "
+                             "CPUs back while other users' work is keeping them busy.",
                 "pixi_env": "'lean' skips FireSim/FireMarshal packages (same as --use-lean-pixi).",
                 "build_circt": "Build CIRCT from source instead of downloading a prebuilt release.",
             }[r.key]
@@ -106,9 +114,14 @@ class Picker:
     def line_for(self, r: Row, sel):
         cfg = self.cfg
         if r.kind == "setting":
-            val = {"preset": cfg.preset, "clone_jobs": cfg.clone_jobs, "build_slots": cfg.build_slots,
-                   "pixi_env": cfg.pixi_env, "build_circt": "yes" if cfg.build_circt else "no"}[r.key]
+            if r.key in SIZES:
+                n = getattr(cfg, r.key)
+                val = f"auto ({self.sizes[r.key]})" if n == AUTO else str(n)
+            else:
+                val = {"preset": cfg.preset, "pixi_env": cfg.pixi_env,
+                       "build_circt": "yes" if cfg.build_circt else "no"}[r.key]
             label = {"preset": "Preset", "clone_jobs": "Concurrent clones", "build_slots": "Concurrent builds",
+                     "make_jobs": "Compile jobs (shared)",
                      "pixi_env": "Pixi environment", "build_circt": "Build CIRCT from source"}[r.key]
             return f"  {label:<26} ‹ {val} ›", 3
         if r.kind == "group":

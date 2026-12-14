@@ -43,8 +43,9 @@ The file is plain INI (see `cysetup/config.py` for every key):
 ```ini
 [setup]
 preset = minimal
-clone_jobs = 12
-build_slots = 2
+clone_jobs = auto    ; or a number
+build_slots = auto
+make_jobs = auto
 
 [steps]
 ctags = on
@@ -65,9 +66,13 @@ How much of each submodule gets set up:
   compiles it into the `chipyard` sbt project. **clone** only clones it, and
   sbt leaves it out. **off** skips it.
 - Every other submodule is either cloned or not.
-- Core generators are always cloned, because the `chipyard` project depends on
-  them directly.
-- Toolchain sources follow step 3.
+- Core submodules are always cloned and compiled. "Core" is read from
+  `build.sbt`: every submodule holding a project that `chipyard` or `tapeout`
+  needs, minus the optional generators.
+- Which generators are optional (and so offer **build**) is also read from
+  `build.sbt`: the `"name" -> project` pairs in the `chipyard` project's
+  `optionalModules` list.
+- Toolchain sources follow step 3 (see `--list-components` below).
 - Some submodules are forced on, and the picker marks them with `*`. This
   happens when a step needs them (for example, FireMarshal needs
   `software/firemarshal`), or when a selected generator depends on another
@@ -81,7 +86,8 @@ pixi ─────┼──┬─ sbt          load build.sbt once, download d
           │  │               project as soon as its submodules are cloned
           │  ├─ toolchain:spike, :pk, :riscv-tests, :libgloss, ...  (each when its source arrives)
           │  ├─ circt, ctags
-          │  ├─ firesim ─ firesim-precompile
+          │  ├─ firesim:sim-src ─ firesim:platforms ─┬─ firesim
+          │  │                                       └─ firesim-precompile
           │  └─ marshal ─ marshal-precompile
           └─ clean (last)
 ```
@@ -89,8 +95,8 @@ pixi ─────┼──┬─ sbt          load build.sbt once, download d
 - **Clones.** `git-init` registers every selected submodule up front. After
   that, each clone only writes inside its own submodule, so clones run in
   parallel without fighting over `.git/config`. Failed clones are retried.
-  The default is 12 at a time. GitHub handles 8–16 well, so lower it on a
-  slow link.
+  `clone_jobs = auto` runs 4–16 at a time by CPU count; beyond ~16 GitHub
+  throttles. Lower it on a slow link.
 - **sbt.** Setup starts one sbt server and drives it over its JSON-RPC
   socket, the same protocol `sbt --client` uses.
   - Dependencies come from sbt itself: the `cySetupGraph` task in `build.sbt`
@@ -101,12 +107,64 @@ pixi ─────┼──┬─ sbt          load build.sbt once, download d
     `$CHIPYARD_SBT_GENERATORS`. Otherwise sbt checks for `.git` folders.
   - If a submodule with its own `build.sbt` arrives after sbt has loaded,
     setup reloads sbt before compiling projects that depend on it.
+  - Safety net: once sbt has loaded, its real graph is checked against the
+    selection. A submodule sbt needs but setup did not select (because the
+    reading of `build.sbt` below missed it) is cloned on the spot, with a
+    warning that names it. With `--skip 2` it fails instead, naming it.
   - If no server can start (for example, another sbt server is running on
     this build), setup compiles once after all clones finish.
-- **Builds.** CPU-heavy tasks (toolchain parts, buildroot, CIRCT from source)
-  share `build_slots`, and each one runs `make -j$(nproc)`.
+- **Builds share the machine.** Native builds (toolchain parts, buildroot,
+  CIRCT from source) draw compile jobs from one GNU make jobserver that setup
+  owns, so all of them together run at most `make_jobs` jobs, however many
+  are building. Every 2 s setup measures the CPUs busy with processes that are
+  not its own (other users on a shared server) and shrinks the pool by that
+  much, growing it back when they finish. The footer shows the current size.
+  - `make_jobs = auto` is every CPU this process may use (affinity mask and
+    cgroup quota, so containers and `taskset` are respected).
+  - `build_slots = auto` limits how many builds run at once by **memory**:
+    (available memory − 4 GB − the sbt JVM heaps) ÷ 2 GB, at most 6.
+  - The two sbt builds (Chipyard's and FireSim's) each take an 8 GB heap
+    (`JAVA_HEAP_SIZE`); they run side by side only if memory allows both.
+  - FireMarshal passes its own `-jN` to make, which bypasses a jobserver, so
+    setup lends it a share of the pool's jobs (`MARSHAL_JLEVEL`) while it runs.
 - **Failures.** A failure skips only what depends on it. Everything else
   carries on, and at the end setup prints the tail of each failed task's log.
+
+## How setup learns dependencies
+
+Nothing lists submodule dependencies by hand. Setup reads them from the files
+you already edit when you add something:
+
+| What | Read from | When |
+|---|---|---|
+| Core submodules, what a generator needs cloned with it | `build.sbt`, read loosely by `components.sbt_model` | before anything runs |
+| Which generators are optional ("build" level) | `optionalModules` in the `chipyard` project | before anything runs |
+| Compile order | sbt's own project graph (`cySetupGraph`) | once sbt has loaded |
+| What each toolchain component builds from, and needs first | `component` lines in `scripts/build-toolchain-extra.sh` (`--list-components`) | before anything runs |
+| FireSim's sources and platform repos | FireSim's git index | during step 6 |
+
+Reading `build.sbt` is deliberately forgiving: comments and strings are
+ignored, helper `val`s and `def`s are looked through, and any project named
+in a project's definition counts as a dependency. So reformatting or
+refactoring `build.sbt` does not break it. When it is wrong anyway, the cost
+is an extra clone (over-reading) or a late one (the safety net above), not a
+failed setup.
+
+## Adding a submodule
+
+- **A generator or library compiled by sbt:** add the submodule and its sbt
+  project to `build.sbt`, as you would without setup. If `chipyard` depends
+  on it, it becomes core. If you add it to `optionalModules`, it becomes an
+  optional generator with off / clone / build.
+- **A toolchain component:** add a `component NAME --src SUBMODULE [--after
+  COMPONENT]` line and a `build_NAME` function to
+  `scripts/build-toolchain-extra.sh`.
+- **Anything else** (software, tools): nothing. It shows up under its top
+  folder and is cloned recursively in the `full` preset.
+- **Optional, in `cysetup/components.py`:** a description for the picker,
+  whether to clone it non-recursively, clone order, which presets include it,
+  and partial-checkout recipes (like cva6's). A new step that needs a
+  submodule also goes there (`needed_by`).
 
 ## Output
 
@@ -128,10 +186,11 @@ When output is not a terminal, setup prints plain prefixed lines plus a
 | File | What it does |
 |---|---|
 | `chipyard-setup.py` | Entry point, run by `scripts/build-setup.sh` |
-| `cysetup/components.py` | Submodule metadata: groups, descriptions, clone depth, nested-init recipes, presets |
+| `cysetup/components.py` | Reads `build.sbt` and the toolchain script; submodule metadata (descriptions, clone depth, recipes, presets) |
 | `cysetup/config.py` | Config lookup, load/save, and selection resolution |
 | `cysetup/tui.py` | The picker |
 | `cysetup/plan.py` | Builds the task graph, plus each task body (including the sbt lane) |
-| `cysetup/scheduler.py` | Dependency-driven runner with pools |
+| `cysetup/scheduler.py` | Dependency-driven runner with pools; tasks can be added mid-run |
+| `cysetup/resources.py` | Auto sizing (CPUs, memory) and the shared, load-aware make jobserver |
 | `cysetup/sbt.py` | sbt server client |
 | `cysetup/console.py` | Prefixed output, pinned footer, and logs |

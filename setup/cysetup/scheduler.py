@@ -1,8 +1,11 @@
 """A small dependency-driven task runner.
 
 Tasks start as soon as their dependencies finish and a slot is free in their
-pool ("net" for clones and downloads, "cpu" for heavy builds; tasks without a
-pool are not limited). A failed task skips everything downstream of it, while
+pool ("net" for clones and downloads, "cpu" for native builds, "jvm" for sbt
+builds; tasks without a pool are not limited). Commands of "cpu" tasks share
+one make jobserver (see resources.py), so builds together never run more
+compile jobs than the CPUs other users leave free. Tasks may be added while
+the run is going (e.g. a clone sbt turns out to need). A failed task skips everything downstream of it, while
 unrelated tasks keep going, so one failure does not hide others.
 """
 from __future__ import annotations
@@ -66,9 +69,16 @@ class TaskCtx:
             shown = cmd if shell else " ".join(cmd)
             where = f" (in {os.path.relpath(cwd, self.sched.cydir)})" if cwd and cwd != self.sched.cydir else ""
             self.log(f"+ {shown}{where}")
+        env = dict(env if env is not None else self.env)
+        fds = ()
+        js = self.sched.jobserver
+        if js and self.task.pool == "cpu":
+            env["MAKEFLAGS"] = js.makeflags(env.get("MAKEFLAGS", ""))
+            env["CY_JOBSERVER"] = "1"  # build-util.sh: keep MAKEFLAGS' -j
+            fds = js.fds
         proc = subprocess.Popen(
             ["bash", "-c", cmd] if shell else list(cmd), cwd=cwd or self.sched.cydir,
-            env=env if env is not None else self.env, stdin=subprocess.DEVNULL,
+            env=env, stdin=subprocess.DEVNULL, pass_fds=fds,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         self.sched.track(proc)
         captured: List[str] = []
@@ -107,12 +117,27 @@ class Scheduler:
         self.cancelled = threading.Event()
         self._procs: set = set()
         self._plock = threading.Lock()
+        self.jobserver = None  # resources.JobServer, set by main
+        self.running = False
 
     def add(self, task: Task) -> Task:
-        if task.name in self.tasks:
-            raise ValueError(f"duplicate task {task.name}")
-        self.tasks[task.name] = task
+        """Add a task; while running, it is scheduled like any other."""
+        with self.cond:
+            if task.name in self.tasks:
+                raise ValueError(f"duplicate task {task.name}")
+            missing = [d for d in task.deps if d not in self.tasks]
+            if missing and self.running:  # before run(), _check_graph checks the whole set
+                raise ValueError(f"task {task.name} depends on unknown task(s) {missing}")
+            self.tasks[task.name] = task
+            if self.running:
+                self.console.counts["total"] = len(self.tasks)
+                self.cond.notify_all()
         return task
+
+    def sessions(self) -> set:
+        """Session ids of every running command (each runs in a session of its own)."""
+        with self._plock:
+            return {p.pid for p in self._procs}
 
     def track(self, proc) -> None:
         with self._plock:
@@ -166,6 +191,7 @@ class Scheduler:
     def run(self) -> bool:
         self._check_graph()
         self.console.counts["total"] = len(self.tasks)
+        self.running = True
         in_use = {p: 0 for p in self.pools}
         threads: List[threading.Thread] = []
         try:

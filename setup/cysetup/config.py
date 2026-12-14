@@ -5,8 +5,9 @@ Looked up in this order: --config PATH, $CHIPYARD_SETUP_CONFIG,
 
     [setup]
     preset = full          ; defaults for anything not listed below
-    clone_jobs = 12        ; concurrent git clones
-    build_slots = 2        ; concurrent CPU-heavy builds (each uses make -j$(nproc))
+    clone_jobs = auto      ; concurrent git clones (auto: 4-16 by CPU count)
+    build_slots = auto     ; concurrent native builds (auto: as many as fit in memory)
+    make_jobs = auto       ; compile jobs shared by all builds (auto: free CPUs, minus other users' load)
     pixi_env = default     ; default | lean
     build_circt = false
 
@@ -26,16 +27,29 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set
 
 from .components import (BUILD, CLONE, OFF, PRESET_STEPS, PRESETS, STATES, STEP_KEYS, Component,
-                         static_sbt_deps)
+                         owner_submodule, sbt_model)
 
 ENV_VAR = "CHIPYARD_SETUP_CONFIG"
 DEFAULT_PATH = os.path.join("~", ".chipyard-setup.ini")
-DEFAULT_CLONE_JOBS = 12
+AUTO = 0  # clone_jobs / build_slots / make_jobs value meaning "size it to the machine"
+SIZES = ("clone_jobs", "build_slots", "make_jobs")
 
 
-def default_build_slots() -> int:
-    n = os.cpu_count() or 4
-    return 1 if n < 8 else 2
+def parse_size(key: str, v) -> int:
+    v = str(v).strip().lower()
+    if v in ("", "auto"):
+        return AUTO
+    try:
+        n = int(v)
+    except ValueError:
+        raise SystemExit(f"{key} = {v}: expected a number or 'auto'")
+    if n < 1:
+        raise SystemExit(f"{key} = {v}: must be at least 1 (or 'auto')")
+    return n
+
+
+def show_size(n: int) -> str:
+    return "auto" if n == AUTO else str(n)
 
 
 @dataclass
@@ -44,8 +58,10 @@ class SetupConfig:
     steps: Dict[str, bool] = field(default_factory=dict)
     # Explicit per-submodule choices; anything missing falls back to the preset.
     choices: Dict[str, str] = field(default_factory=dict)
-    clone_jobs: int = DEFAULT_CLONE_JOBS
-    build_slots: int = field(default_factory=default_build_slots)
+    # AUTO (0) or a fixed number; see resources.py for what auto picks.
+    clone_jobs: int = AUTO
+    build_slots: int = AUTO
+    make_jobs: int = AUTO
     pixi_env: str = "default"
     build_circt: bool = False
     source: Optional[str] = None  # file it was loaded from
@@ -102,20 +118,25 @@ def resolve(cfg: SetupConfig, comps: Dict[str, Component], cydir: str) -> Select
         states["tools/circt"] = CLONE
         reasons["tools/circt"] = "needed by build_circt"
 
-    # A built generator needs every sbt project it depends on (e.g. radiance -> gemmini).
-    deps = static_sbt_deps(cydir)
+    # Whatever is compiled needs every sbt project it depends on (e.g. radiance -> gemmini).
+    model = sbt_model(cydir)
+    paths = list(comps)
     changed = True
     while changed:
         changed = False
         for p, st in list(states.items()):
             if st != BUILD and not comps[p].core:
                 continue
-            for d in deps.get(p, []) + deps.get(p + "/src", []):
-                owner = next((q for q in comps if d == q or d.startswith(q + "/")), None)
-                if owner and states[owner] != BUILD and comps[owner].sbt_generator:
-                    states[owner] = BUILD
-                    reasons[owner] = f"sbt dependency of {p}"
-                    changed = True
+            for v in model.vals_in(p):
+                for d in model.closure(model.deps.get(v, ())):
+                    owner = owner_submodule(model.dirs[d], paths)
+                    if not owner or owner == p:
+                        continue
+                    want = BUILD if comps[owner].sbt_generator or comps[owner].core else CLONE
+                    if states[owner] == OFF or (want == BUILD and states[owner] != BUILD):
+                        states[owner] = want
+                        reasons[owner] = f"sbt dependency of {p}"
+                        changed = True
     return Selection(states=states, reasons=reasons, steps=steps)
 
 
@@ -145,8 +166,8 @@ def load(path: str) -> SetupConfig:
     cfg.preset = s.get("preset", "full")
     if cfg.preset not in PRESETS:
         raise SystemExit(f"{path}: unknown preset '{cfg.preset}' (expected one of {', '.join(PRESETS)})")
-    cfg.clone_jobs = int(s.get("clone_jobs", DEFAULT_CLONE_JOBS))
-    cfg.build_slots = int(s.get("build_slots", default_build_slots()))
+    for key in SIZES:
+        setattr(cfg, key, parse_size(key, s.get(key, "auto")))
     cfg.pixi_env = s.get("pixi_env", "default")
     cfg.build_circt = _truthy(s.get("build_circt", "false"))
     if cp.has_section("steps"):
@@ -172,8 +193,10 @@ def save(cfg: SetupConfig, comps: Dict[str, Component], path: str) -> None:
         "",
         "[setup]",
         f"preset = {cfg.preset}          ; defaults for steps/submodules not listed: {', '.join(PRESETS)}",
-        f"clone_jobs = {cfg.clone_jobs}        ; concurrent git clones",
-        f"build_slots = {cfg.build_slots}        ; concurrent CPU-heavy builds",
+        f"clone_jobs = {show_size(cfg.clone_jobs)}      ; concurrent git clones (auto: 4-16 by CPU count)",
+        f"build_slots = {show_size(cfg.build_slots)}     ; concurrent native builds (auto: as many as fit in memory)",
+        f"make_jobs = {show_size(cfg.make_jobs)}       ; compile jobs shared by all builds "
+        "(auto: free CPUs, minus other users' load)",
         f"pixi_env = {cfg.pixi_env}     ; default | lean",
         f"build_circt = {'true' if cfg.build_circt else 'false'}   ; build CIRCT from source instead of downloading",
         "",

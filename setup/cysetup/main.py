@@ -9,6 +9,7 @@ import time
 from typing import List, Optional
 
 from . import config as cfgmod
+from . import resources
 from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEP_BY_NUM, STEPS, load_components
 from .console import Console, fmt_time
 from .plan import Options, Plan, build
@@ -40,8 +41,10 @@ Configuration
   --config PATH           : Use this setup config file
   --configure             : Open the picker even if a config file exists
   --preset NAME           : Ignore config files and use a preset ({', '.join(PRESETS)})
-  --clone-jobs N          : Concurrent git clones (default {cfgmod.DEFAULT_CLONE_JOBS})
-  --build-slots N         : Concurrent heavy builds (default {cfgmod.default_build_slots()})
+  --clone-jobs N|auto     : Concurrent git clones (auto: 4-16 by CPU count)
+  --build-slots N|auto    : Concurrent native builds (auto: as many as fit in memory)
+  --make-jobs N|auto      : Compile jobs shared by all builds (auto: free CPUs; either way
+                            setup gives way when other users load the machine)
   --dry-run               : Print what would run and exit
   --serial                : Use the old one-step-at-a-time setup
 
@@ -74,8 +77,8 @@ def parse(argv: List[str]):
     ap.add_argument("--config")
     ap.add_argument("--configure", action="store_true")
     ap.add_argument("--preset", choices=list(PRESETS))
-    ap.add_argument("--clone-jobs", type=int)
-    ap.add_argument("--build-slots", type=int)
+    for key in cfgmod.SIZES:
+        ap.add_argument("--" + key.replace("_", "-"))
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--serial", action="store_true")  # handled by build-setup.sh
     args = ap.parse_args(argv)
@@ -166,10 +169,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.skip += [4, 6, 7, 8, 9]
     if args.build_circt:
         cfg.build_circt = True
-    if args.clone_jobs:
-        cfg.clone_jobs = args.clone_jobs
-    if args.build_slots:
-        cfg.build_slots = args.build_slots
+    for key in cfgmod.SIZES:
+        if getattr(args, key) is not None:
+            setattr(cfg, key, cfgmod.parse_size(key, getattr(args, key)))
     for f, nums in SKIP_FLAGS.items():
         if getattr(args, f.lstrip("-").replace("-", "_")):
             args.skip += nums
@@ -187,8 +189,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     plan = Plan(cydir=cydir, cfg=cfg, sel=sel, comps=comps, opts=opts, logdir=logdir)
     tasks = build(plan)
 
+    sizes = resources.effective_sizes(cfg, dict(os.environ))
+    jvms = resources.auto_jvm_slots(dict(os.environ))
+    auto = lambda k: " (auto)" if getattr(cfg, k) == cfgmod.AUTO else ""
     header = [f"Chipyard setup using {source}"] + describe(sel, comps) + [
-        f"{len(tasks)} tasks · {cfg.clone_jobs} concurrent clones · {cfg.build_slots} concurrent builds"]
+        f"{len(tasks)} tasks · {sizes['clone_jobs']} concurrent clones{auto('clone_jobs')} · "
+        f"{sizes['build_slots']} concurrent builds{auto('build_slots')} sharing {sizes['make_jobs']} "
+        f"compile jobs{auto('make_jobs')} · {jvms} sbt JVM(s) at once",
+        f"compile jobs shrink while other users keep CPUs busy ({resources.usable_cpus()} usable CPUs)"]
     if args.dry_run:
         print("\n".join(header))
         print()
@@ -207,7 +215,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         os.symlink(stamp, latest)
     except OSError:
         pass
-    sched = Scheduler(cydir, console, {"net": cfg.clone_jobs, "cpu": cfg.build_slots}, dict(os.environ))
+    sched = Scheduler(cydir, console, {"net": sizes["clone_jobs"], "cpu": sizes["build_slots"], "jvm": jvms},
+                      dict(os.environ))
+    sched.jobserver = resources.JobServer(sizes["make_jobs"], sched.sessions, console.info)
+    console.extra = sched.jobserver.describe
     for t in tasks:
         sched.add(t)
 
@@ -218,6 +229,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         console.info(line)
     console.info(f"per-task logs: {os.path.relpath(logdir, cydir)}/ (also setup/logs/latest)")
     t0 = time.time()
+    sched.jobserver.start()
     try:
         ok = sched.run()
     except KeyboardInterrupt:
@@ -225,6 +237,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\nSetup interrupted.")
         return 130
     finally:
+        sched.jobserver.stop()
         if not console._stop.is_set():
             console.stop()
 
@@ -239,7 +252,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     elapsed = fmt_time(time.time() - t0)
     bad = [t for t in sched.tasks.values() if t.state != DONE]
     if ok:
-        print(f"\nSetup complete! ({elapsed}, {len(tasks)} tasks)")
+        print(f"\nSetup complete! ({elapsed}, {len(sched.tasks)} tasks)")
         print(f"Logs: {os.path.relpath(logdir, cydir)}/")
         return 0
     failed = [t for t in bad if t.state == "failed"]
