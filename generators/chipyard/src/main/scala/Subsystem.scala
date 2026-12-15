@@ -82,6 +82,7 @@ class ChipyardSubsystem(implicit p: Parameters) extends BaseSubsystem
     case r: RocketTile => r.module.core.rocketImpl.coreMonitorBundle
     case b: boom.v3.common.BoomTile => b.module.core.coreMonitorBundle
     case b: boom.v4.common.BoomTile => b.module.core.coreMonitorBundle
+    case b: boom.v5.common.BoomTile => b.module.core.coreMonitorBundle
   }.toList
 
   // No-tile configs have to be handled specially.
@@ -117,6 +118,25 @@ class ChipyardSubsystem(implicit p: Parameters) extends BaseSubsystem
   Seq(PBUS, FBUS, MBUS, CBUS).foreach { loc =>
     tlBusWrapperLocationMap.lift(loc).foreach { _.clockGroupNode := allClockGroupsNode }
   }
+
+  // Drive the BoomTile TMA devices' L2 counter inputs via BundleBridge (diplomacy handles the wiring through the
+  // TilePRCIDomain wrappers).
+  totalTiles.values.foreach {
+    case b: boom.v5.common.BoomTile =>
+      b.l2PerfCounterSinkNode.foreach { sinkNode =>
+        val sourceNode = BundleBridgeSource[Vec[UInt]](() =>
+          Vec(boom.v5.common.BoomPerfCounterConsts.L2_NUM_COUNTERS, UInt(64.W)))
+        sinkNode := sourceNode
+        // The L2 performance counters come from ucb-bar's rocket-chip-inclusive-cache, which this setup does not
+        // use: the core's L2 counter inputs read zero.
+        InModuleBody {
+          sourceNode.bundle := VecInit(Seq.fill(
+            boom.v5.common.BoomPerfCounterConsts.L2_NUM_COUNTERS)(0.U(64.W)))
+        }
+      }
+    case _ =>
+  }
+
   override lazy val module = new ChipyardSubsystemModuleImp(this)
 }
 

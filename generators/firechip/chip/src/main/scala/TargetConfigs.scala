@@ -279,6 +279,23 @@ class FireSimGENV256D128ShuttleConfig extends Config(
   new WithDefaultFireSimBridges ++
   new WithFireSimConfigTweaks ++
   new chipyard.GENV256D128ShuttleConfig)
+//*****************************************************************
+// Boom config, for MiracleGro
+//*****************************************************************
+class FireSimMegaBoomMiracleGroBigCacheConfig extends Config(
+  new WithDefaultFireSimBridges ++
+  new WithFireSimConfigTweaks ++
+  new boom.v5.common.WithoutBoomTMASimDump ++ // base config enables the DPI-C dump for Verilator; Golden Gate can't take it
+  new chipyard.MegaBoomMGBigCacheConfig)
+
+class FireSimMegaBoomMiracleGroBigCache64GBConfig extends Config(
+  new freechips.rocketchip.subsystem.WithExtMemSize((1L << 30) * 64) ++
+  new FireSimMegaBoomMiracleGroBigCacheConfig)
+
+// The Corigine MimicTurbo GT board has 8 GB of DRAM
+class FireSimMegaBoomMiracleGroBigCache8GBConfig extends Config(
+  new freechips.rocketchip.subsystem.WithExtMemSize((1L << 30) * 8) ++
+  new FireSimMegaBoomMiracleGroBigCacheConfig)
 
 //********************************************************************
 // Heterogeneous config, base off chipyard's LargeBoomAndRocketConfig
