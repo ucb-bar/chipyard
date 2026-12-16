@@ -2,7 +2,7 @@
 
 The interval trace bridge observes one tile's retirement trace and PMU event
 increments in FireSim. Its FPGA-side widget splits retirement into basic blocks
-(BBs), closes intervals of a fixed number of retired instructions, and streams BB
+(BBs), uses a nominal retirement count for each interval, and streams BB
 and PMU records to the host. The host driver aggregates them into interval JSONL:
 for each interval, the instructions, cycles and executions of every block, and the
 PMU counter deltas.
@@ -59,10 +59,11 @@ processes one aligned target cycle at a time:
 - A BB's elapsed cycles run from the preceding BB boundary through its own. When
   several BBs end in one cycle, the first receives the elapsed time and the
   others zero.
-- An interval closes at the first completed BB at or past the nominal length.
-  The widget subtracts the nominal length once per closed interval, so a long
-  block's overshoot carries into the next interval and the grid does not drift.
-  Partial blocks never close an interval; their instructions still count toward it.
+- Every retired instruction counts toward the nominal interval length. The
+  first normal BB terminator at or past that threshold closes the nominal
+  interval, even when `partial_start` is set. A BB with `partial_end` never
+  closes a nominal interval. The widget subtracts the nominal length once per
+  closure and carries any overshoot into the next interval.
 
 The widget delays PMU increments and reset by `retirementLatency` accepted target
 cycles, so each retirement pairs with the increments of its own cycle. The first
