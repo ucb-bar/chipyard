@@ -96,7 +96,17 @@ class FireSim(implicit val p: Parameters) extends RawModule with HasHarnessInsta
   // The peek-poke bridge must still be instantiated even though it's
   // functionally unused. This will be removed in a future PR.
   val dummy = WireInit(false.B)
-  val peekPokeBridge = PeekPokeBridge(harnessBinderClock, dummy)
+  // GPIO adapters register digital pads while chip harness binders execute.
+  // Keep the original construction order for harnesses without those adapters.
+  private val peekPokeSignals = scala.collection.mutable.ArrayBuffer[(String, Data)]()
+  def registerPeekPokeSignal(name: String, signal: Data): Unit = {
+    require(p(FireSimGPIOBridgeEnabled), "Digital GPIO needs WithFireSimGPIOBridge")
+    require(name != "reset" && !peekPokeSignals.exists(_._1 == name),
+      s"Duplicate PeekPoke signal: $name")
+    peekPokeSignals += name -> signal
+  }
+  lazy val peekPokeBridge = PeekPokeBridge(harnessBinderClock, dummy, peekPokeSignals.toSeq: _*)
+  if (!p(FireSimGPIOBridgeEnabled)) peekPokeBridge
 
   val resetBridge = Module(new ResetPulseBridge(ResetPulseBridgeParameters()))
   // In effect, the bridge counts the length of the reset in terms of this clock.
@@ -110,6 +120,7 @@ class FireSim(implicit val p: Parameters) extends RawModule with HasHarnessInsta
   override val supportsMultiChip = true
 
   val chiptops = instantiateChipTops()
+  if (p(FireSimGPIOBridgeEnabled)) peekPokeBridge
 
   // Ensures FireSim-synthesized assertions and instrumentation is disabled
   // while resetBridge.io.reset is asserted.  This ensures assertions do not fire at

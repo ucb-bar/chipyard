@@ -18,6 +18,9 @@ import chipyard.iobinders.{GetSystemParameters, JTAGChipIO, HasChipyardPorts, Po
 import scala.reflect.{ClassTag}
 
 case class MultiHarnessBinders(chip0: Int, chip1: Int) extends Field[Seq[MultiHarnessBinderFunction]](Nil)
+// Preserve these reservations when a harness adds its own per-chip binders.
+// The corresponding MultiHarnessBinder connects the ports after those binders.
+case object MultiHarnessBoundPorts extends Field[Seq[Port[_] => Boolean]](Nil)
 
 object ApplyMultiHarnessBinders {
   def apply(th: HasHarnessInstantiators, chips: Seq[LazyModule])(implicit p: Parameters): Unit = {
@@ -38,9 +41,17 @@ class MultiHarnessBinder[T <: Port[_], U <: Port[_], S <: HasHarnessInstantiator
 )(implicit tag0: ClassTag[T], tag1: ClassTag[U], tag2: ClassTag[S]) extends Config((site, here, up) => {
     // Override any HarnessBinders for chip0/chip1
     case MultiChipParameters(`chip0`) => new Config(
+      new Config((site, here, up) => {
+        case MultiHarnessBoundPorts => up(MultiHarnessBoundPorts) :+
+          ((port: Port[_]) => tag0.runtimeClass.isInstance(port) && chip0portFn(port.asInstanceOf[T]))
+      }) ++
       new HarnessBinder({case (th: S, port: T, chipId: Int) if chip0portFn(port) => }) ++ up(MultiChipParameters(chip0))
     )
     case MultiChipParameters(`chip1`) => new Config(
+      new Config((site, here, up) => {
+        case MultiHarnessBoundPorts => up(MultiHarnessBoundPorts) :+
+          ((port: Port[_]) => tag1.runtimeClass.isInstance(port) && chip1portFn(port.asInstanceOf[U]))
+      }) ++
       new HarnessBinder({case (th: S, port: U, chipId: Int) if chip1portFn(port) => }) ++ up(MultiChipParameters(chip1))
     )
     // Set the multiharnessbinder key

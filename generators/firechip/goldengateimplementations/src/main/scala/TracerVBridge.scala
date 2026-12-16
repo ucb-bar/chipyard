@@ -177,7 +177,13 @@ class TracerVBridgeModule(key: TraceBundleWidths)(implicit p: Parameters)
 
     streamEnq.bits := streamMux
 
-    val maybeFire = !anyValidRemainMux || (counter === (armCount - 1).U)
+    // With capture disabled, no enqueue can advance the arm counter. Consume
+    // the token directly so wider retirement bundles still advance triggers.
+    val maybeFire = if (armCount > 1) {
+      !traceEnable || !anyValidRemainMux || (counter === (armCount - 1).U)
+    } else {
+      !anyValidRemainMux || (counter === (armCount - 1).U)
+    }
     val maybeEnq  = anyValidRemainMux
 
     val commonPredicates = Seq(hPort.toHost.hValid, hPort.fromHost.hReady, streamEnq.ready, initDone)

@@ -12,7 +12,9 @@ class AbstractTraceGenConfig extends Config(
   new chipyard.iobinders.WithAXI4MemPunchthrough ++
   new chipyard.iobinders.WithTraceGenSuccessPunchthrough ++
   new chipyard.clocking.WithPassthroughClockGenerator ++
-  new chipyard.clocking.WithClockGroupsCombinedByName(("uncore", Seq("sbus"), Nil)) ++
+  // RingSystemBus exposes its member clocks as system_bus_N rather than sbus.
+  // Both topologies use the uniform uncore frequency selected below.
+  new chipyard.clocking.WithClockGroupsCombinedByName(("uncore", Seq("sbus", "system_bus"), Nil)) ++
   new chipyard.config.WithTracegenSystem ++
   new chipyard.config.WithNoSubsystemClockIO ++
   new chipyard.config.WithUniformBusFrequencies(1000.0) ++

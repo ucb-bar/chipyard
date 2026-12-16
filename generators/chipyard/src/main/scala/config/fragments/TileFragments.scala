@@ -62,30 +62,36 @@ class WithL2TLBs(entries: Int) extends Config((site, here, up) => {
 })
 
 class WithTraceIO extends Config((site, here, up) => {
-  case TilesLocated(InSubsystem) => up(TilesLocated(InSubsystem), site) map { tp =>
-    val updated = tp match {
-      case tp: boom.v3.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
-        core = tp.tileParams.core.copy(trace = true)))
-      case tp: boom.v4.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
-        core = tp.tileParams.core.copy(trace = true)))
-      case other => other
+  case TilesLocated(InSubsystem) =>
+    def enable(tp: CanAttachTile): CanAttachTile = {
+      val updated = tp match {
+        case tp: CloneTileAttachParams => tp.copy(cloneParams = enable(tp.cloneParams))
+        case tp: boom.v3.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
+          core = tp.tileParams.core.copy(trace = true)))
+        case tp: boom.v4.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
+          core = tp.tileParams.core.copy(trace = true)))
+        case other => other
+      }
+      TilePlugins.applyInjectors(updated, TilePlugins.traceEnableInjectors)
     }
-    TilePlugins.applyInjectors(updated, TilePlugins.traceEnableInjectors)
-  }
+    up(TilesLocated(InSubsystem), site).map(enable)
   case TracePortKey => Some(TracePortParams())
 })
 
 class WithNoTraceIO extends Config((site, here, up) => {
-  case TilesLocated(InSubsystem) => up(TilesLocated(InSubsystem), site) map { tp =>
-    val updated = tp match {
-      case tp: boom.v3.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
-        core = tp.tileParams.core.copy(trace = false)))
-      case tp: boom.v4.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
-        core = tp.tileParams.core.copy(trace = false)))
-      case other => other
+  case TilesLocated(InSubsystem) =>
+    def disable(tp: CanAttachTile): CanAttachTile = {
+      val updated = tp match {
+        case tp: CloneTileAttachParams => tp.copy(cloneParams = disable(tp.cloneParams))
+        case tp: boom.v3.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
+          core = tp.tileParams.core.copy(trace = false)))
+        case tp: boom.v4.common.BoomTileAttachParams => tp.copy(tileParams = tp.tileParams.copy(
+          core = tp.tileParams.core.copy(trace = false)))
+        case other => other
+      }
+      TilePlugins.applyInjectors(updated, TilePlugins.traceDisableInjectors)
     }
-    TilePlugins.applyInjectors(updated, TilePlugins.traceDisableInjectors)
-  }
+    up(TilesLocated(InSubsystem), site).map(disable)
   case TracePortKey => None
 })
 

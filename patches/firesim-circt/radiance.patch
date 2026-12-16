@@ -1,0 +1,15 @@
+diff --git a/src/main/scala/radiance/core/TensorDPU.scala b/src/main/scala/radiance/core/TensorDPU.scala
+index ce131df..80724ee 100644
+--- a/src/main/scala/radiance/core/TensorDPU.scala
++++ b/src/main/scala/radiance/core/TensorDPU.scala
+@@ -13,6 +13,10 @@ class TensorDotProductUnit(
+   val dim: Int = 4,
+   val half: Boolean
+ ) extends Module with tile.HasFPUParameters {
++  // The opaque SV caller uses distinct interfaces for each input precision.
++  override def desiredName: String =
++    s"TensorDotProductUnit${if (half) "FP16" else "FP32"}_${dim}"
++
+   val tIn = if (half) tile.FType.H else tile.FType.S
+   // output datatype fixed to single-precision
+   val tOut = tile.FType.S

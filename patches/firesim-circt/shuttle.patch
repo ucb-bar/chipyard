@@ -1,0 +1,13 @@
+diff --git a/src/main/scala/exu/Core.scala b/src/main/scala/exu/Core.scala
+index 68b4a14..549f7b8 100644
+--- a/src/main/scala/exu/Core.scala
++++ b/src/main/scala/exu/Core.scala
+@@ -1210,7 +1210,7 @@ class ShuttleCore(tile: ShuttleTile, edge: TLEdgeOut)(implicit p: Parameters) ex
+       trace_ingress.io.in.interrupt := csr.io.trace(i).interrupt && csr.io.trace(i).exception
+       trace_ingress.io.in.exception := !csr.io.trace(i).interrupt && csr.io.trace(i).exception
+       trace_ingress.io.in.trap_return := csr.io.trap_return
+-
++      io.trace_core_ingress.get.ctx := csr.io.ptbr.asid
+       io.trace_core_ingress.get.group(i) <> trace_ingress.io.out
+       io.trace_core_ingress.get.priv := csr.io.trace(i).priv 
+       io.trace_core_ingress.get.tval := csr.io.tval
