@@ -21,6 +21,8 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
+from .step_logs import STEP_FILES, task_step
+
 _CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Za-z0-9]|\x1b[=>]|\x1b\][^\x07]*\x07")
 _SGR = re.compile(r"\x1b\[[0-9;]*m")
 _PALETTE = [39, 214, 77, 170, 45, 208, 141, 118, 203, 81, 220, 99, 156, 211, 75, 179]
@@ -57,10 +59,11 @@ class Console:
         self.tty = sys.stdout.isatty() if tty is None else tty
         self.color = self.tty or bool(os.environ.get("FORCE_COLOR"))
         self.logdir = logdir
-        os.makedirs(logdir, exist_ok=True)
+        os.makedirs(os.path.join(logdir, "steps"), exist_ok=True)
         self.combined = open(combined_log, "w", buffering=1)
         self.lock = threading.RLock()
         self.files: Dict[str, object] = {}
+        self.step_files = {}
         self.colors: Dict[str, int] = {}
         self.name_width = name_width
         # name -> (start time, status text)
@@ -99,6 +102,8 @@ class Console:
                 sys.stdout.write("".join(out))
                 sys.stdout.flush()
         for f in self.files.values():
+            f.close()
+        for f in self.step_files.values():
             f.close()
         self.combined.close()
 
@@ -163,7 +168,14 @@ class Console:
         plain = _CSI.sub("", line)
         with self.lock:
             self._file(task).write(plain + "\n")
-            self.combined.write(f"[{task}] {plain}\n")
+            entry = f"[{task}] {plain}\n"
+            self.combined.write(entry)
+            step = task_step(task)
+            if step in STEP_FILES:
+                if step not in self.step_files:
+                    path = os.path.join(self.logdir, "steps", STEP_FILES[step])
+                    self.step_files[step] = open(path, "w", buffering=1)
+                self.step_files[step].write(entry)
             name = display_name(task, self.name_width)
             if self.color:
                 prefix = f"\x1b[38;5;{self._color(task)}m{name}\x1b[0m\x1b[2m│\x1b[0m "

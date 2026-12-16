@@ -356,7 +356,7 @@ def run_circt(ctx: TaskCtx, p: Plan, from_source: bool) -> None:
     ctx.log("Downloading CIRCT from nightly build")
     ctx.sh([os.path.join(cy, "tools/install-circt/bin/download-release-or-nightly-circt.sh"),
             "-f", f"circt-full-static-{arch}.tar.gz", "-i", prefix, "-v", "version-file",
-            "-x", os.path.join(cy, "pixi-reqs/circt.json"), "-g", p.opts.github_token])
+            "-x", os.path.join(cy, "pixi-reqs/circt.json"), "-g", p.opts.github_token], echo=False)
 
 
 # ==== sbt lane ========================================================================

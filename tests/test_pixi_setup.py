@@ -152,7 +152,7 @@ if chipyard_activate; then exit 43; else [ "$?" = 17 ]; fi
 
 
 class SetupProgress(unittest.TestCase):
-    def run_setup(self, interactive, install_exit=0, verbose=False, cache_override=None):
+    def run_setup(self, interactive, install_exit=0, verbose=False, cache_override=None, serial=True):
         with tempfile.TemporaryDirectory(prefix="chipyard-setup-") as tmp:
             root = Path(tmp)
             for name in ('build-setup.sh', 'utils.sh', 'replace-content.py', 'fix-open-files.sh',
@@ -160,6 +160,11 @@ class SetupProgress(unittest.TestCase):
                 target = root / 'scripts' / name
                 target.parent.mkdir(exist_ok=True)
                 shutil.copy2(ROOT / 'scripts' / name, target)
+            (root / 'setup').mkdir()
+            (root / 'setup/cysetup').symlink_to(ROOT / 'setup/cysetup')
+            shutil.copy2(ROOT / 'setup/chipyard-setup.py', root / 'setup')
+            (root / 'scripts/build-toolchain-extra.sh').write_text('exit 0\n')
+            (root / 'build.sbt').touch()
             (root / 'pixi-reqs').mkdir()
             shutil.copy2(ROOT / 'pixi-reqs/pixi.toml', root / 'pixi-reqs/pixi.toml')
             subprocess.run(['git', 'init', '-q', tmp], check=True)
@@ -188,7 +193,9 @@ elif 'install' in args:
             expected_cache = str(root / 'pixi-reqs/.pixi/cache')
             if cache_override:
                 env[cache_override] = expected_cache = str(root / 'custom cache')
-            command = ['bash', str(root / 'scripts/build-setup.sh')]
+            # The PTY and exact exit status checks exercise the legacy shell runner.
+            mode = ['--serial'] if serial else ['--preset', 'minimal']
+            command = ['bash', str(root / 'scripts/build-setup.sh'), *mode]
             for step in range(2, 12):
                 command += ['-s', str(step)]
             if verbose:
@@ -200,7 +207,17 @@ elif 'install' in args:
             self.assertTrue((root / 'calls').exists(), result.stdout + result.stderr)
             calls = [json.loads(line) for line in (root / 'calls').read_text().splitlines()]
             self.assertTrue(all(call['cache'] == expected_cache for call in calls), calls)
+            step = (root / 'setup/logs/latest/steps/01-pixi.log').read_text()
+            self.assertIn("Installing Pixi environment 'default'...", step)
             return result, calls, (root / 'build-setup.log').read_text()
+
+    def test_concurrent_pixi_step(self):
+        for status in (0, 7):
+            with self.subTest(status=status):
+                result, calls, log = self.run_setup(interactive=False, install_exit=status, serial=False)
+                self.assertEqual(result.returncode, 1 if status else 0, result.stdout + result.stderr)
+                self.assertIn("[pixi] Resolving Pixi dependencies...", log)
+                self.assertEqual(any('shell-hook' in c['args'] for c in calls), status == 0)
 
     def test_explicit_cache_overrides(self):
         for variable in ('PIXI_CACHE_DIR', 'RATTLER_CACHE_DIR'):

@@ -93,7 +93,8 @@ class TaskCtx:
         finally:
             self.sched.untrack(proc)
         if check and rc != 0:
-            raise TaskError(f"command exited with {rc}: {cmd if shell else ' '.join(cmd)}")
+            detail = f": {shown}" if echo else ""
+            raise TaskError(f"command exited with {rc}{detail}")
         return "".join(captured) if capture else rc
 
     # Used by long-running tasks (sbt) that react to other tasks finishing.

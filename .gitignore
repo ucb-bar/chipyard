@@ -34,4 +34,8 @@ tests/build/
 !.pixi/config.toml
 conda-reqs/chipyard-base.yaml.bak
 setup/logs/
+/.chipyard-setup.ini
+!/setup/cy/env.sh
 __pycache__/
+.cy/
+archives/

@@ -1,7 +1,7 @@
 """Setup configuration: which steps run and which submodules are set up.
 
-Looked up in this order: --config PATH, $CHIPYARD_SETUP_CONFIG,
-~/.chipyard-setup.ini. The file is plain INI so it is easy to edit by hand:
+Use the first config from --config PATH, $CHIPYARD_SETUP_CONFIG, the
+checkout, or the home directory. The file is plain INI:
 
     [setup]
     preset = full          ; defaults for anything not listed below
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import configparser
 import os
+import tempfile
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set
 
@@ -30,7 +31,9 @@ from .components import (BUILD, CLONE, OFF, PRESET_STEPS, PRESETS, STATES, STEP_
                          owner_submodule, sbt_model)
 
 ENV_VAR = "CHIPYARD_SETUP_CONFIG"
-DEFAULT_PATH = os.path.join("~", ".chipyard-setup.ini")
+FILENAME = ".chipyard-setup.ini"
+DEFAULT_PATH = os.path.join("~", FILENAME)
+PRIORITY = f"Form edits > build-setup --config > ${ENV_VAR} > repo > home"
 AUTO = 0  # clone_jobs / build_slots / make_jobs value meaning "size it to the machine"
 SIZES = ("clone_jobs", "build_slots", "make_jobs")
 
@@ -147,23 +150,49 @@ def _truthy(v: str) -> bool:
     return v.strip().lower() in ("1", "true", "yes", "on", "y")
 
 
-def find_config(explicit: Optional[str]) -> Optional[str]:
-    for cand in (explicit, os.environ.get(ENV_VAR), DEFAULT_PATH):
-        if cand:
-            path = os.path.expanduser(cand)
-            if os.path.isfile(path):
-                return path
-            if cand is explicit:
-                raise SystemExit(f"setup config {cand} does not exist")
-            if cand == os.environ.get(ENV_VAR):
-                print(f"warning: ${ENV_VAR} is set to {cand}, which does not exist")
+def config_path(cydir: str, name: str = FILENAME) -> str:
+    """Resolve relative names consistently, including from cy in a simulator directory."""
+    return os.path.abspath(os.path.join(cydir, os.path.expanduser(name)))
+
+
+def find_config(explicit: Optional[str], cydir: str, *, warn: bool = True) -> Optional[str]:
+    if explicit:
+        path = config_path(cydir, explicit)
+        if not os.path.isfile(path):
+            raise SystemExit(f"setup config {path} does not exist")
+        return path
+    env = os.environ.get(ENV_VAR)
+    if env:
+        path = config_path(cydir, env)
+        if os.path.isfile(path):
+            return path
+        if warn:
+            print(f"warning: ${ENV_VAR} points to missing file {path}")
+    for name in (FILENAME, DEFAULT_PATH):
+        path = config_path(cydir, name)
+        if os.path.isfile(path):
+            return path
     return None
+
+
+def saved_message(cydir: str, path: str) -> str:
+    msg = f"Saved setup configuration to {path}."
+    active = find_config(None, cydir, warn=False)
+    if not active or not os.path.samefile(active, path):
+        msg += f" Use --config {path} to select it."
+        if active:
+            msg += f" The next plain run still loads {active}."
+    return msg
 
 
 def load(path: str) -> SetupConfig:
     cp = configparser.ConfigParser(inline_comment_prefixes=(";", "#"), interpolation=None)
     cp.optionxform = str
-    cp.read(path)
+    try:
+        with open(path, encoding="utf-8") as f:
+            cp.read_file(f)
+    except (OSError, configparser.Error, UnicodeError) as e:
+        raise SystemExit(f"Cannot load setup config {path}: {e}") from e
     cfg = SetupConfig(source=path)
     s = cp["setup"] if cp.has_section("setup") else {}
     cfg.preset = s.get("preset", "full")
@@ -192,7 +221,7 @@ def save(cfg: SetupConfig, comps: Dict[str, Component], path: str) -> None:
     from .components import GROUPS, STEPS
     lines = [
         "# Chipyard setup configuration, read by build-setup.sh.",
-        f"# Edit by hand or rerun `build-setup.sh --configure`. Found via --config, ${ENV_VAR}, or {DEFAULT_PATH}.",
+        f"# {PRIORITY}. Edit with ./build-setup.sh or cy --config.",
         "",
         "[setup]",
         f"preset = {cfg.preset}          ; defaults for steps/submodules not listed: {', '.join(PRESETS)}",
@@ -209,7 +238,7 @@ def save(cfg: SetupConfig, comps: Dict[str, Component], path: str) -> None:
         lines.append(f"{k} = {'on' if cfg.step(k) else 'off'}    ; {n}. {desc}")
     lines += ["", "[submodules]", "; on | off  (an optional generator that is on is also compiled into chipyard)"]
     for g, title in GROUPS:
-        if g in ("core", "toolchain"):
+        if g == "core":
             continue
         items = [c for c in comps.values() if c.group == g and not c.core]
         if not items:
@@ -218,6 +247,14 @@ def save(cfg: SetupConfig, comps: Dict[str, Component], path: str) -> None:
         for c in sorted(items, key=lambda c: c.path):
             lines.append(f"{c.path} = {'off' if cfg.choice(c) == OFF else 'on'}")
     path = os.path.expanduser(path)
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w") as f:
-        f.write("\n".join(lines) + "\n")
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    # Avoid leaving a partial configuration if saving is interrupted.
+    f = tempfile.NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False)
+    try:
+        with f:
+            f.write("\n".join(lines) + "\n")
+        os.replace(f.name, path)
+    finally:
+        if os.path.exists(f.name):
+            os.unlink(f.name)

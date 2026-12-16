@@ -101,4 +101,10 @@ _chipyard_pixi() {
 }
 
 _CY_PIXI_DEFAULT_ENV=${1:-default}
-chipyard_activate "$_CY_PIXI_DEFAULT_ENV"
+chipyard_activate "$_CY_PIXI_DEFAULT_ENV" || return $?
+
+# cy, Chipyard's front end to make: on PATH, with tab completion (setup/cy/README.md).
+if [ -f "$_CY_PIXI_ROOT/setup/cy/env.sh" ]; then
+    . "$_CY_PIXI_ROOT/setup/cy/env.sh"
+fi
+true

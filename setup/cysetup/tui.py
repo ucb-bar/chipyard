@@ -11,12 +11,35 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEPS, Component
-from .config import AUTO, SIZES, SetupConfig, resolve
+from .config import AUTO, FILENAME, PRIORITY, SIZES, SetupConfig, resolve
 from .resources import auto_sizes
 
 MARK = {OFF: "[ ]", CLONE: "[x]", BUILD: "[x]"}
-HELP = ("↑/↓ move  space toggle  ←/→ change  enter open/close group  "
-        "a all/none in group  p preset  s start  q quit")
+HELP = "↑/↓ move  space toggle  ←/→ edit  enter group  a all  p preset  s start  q quit"
+
+
+def save_destination(default: str) -> Optional[str]:
+    """Keep the run summary visible while editing a prefilled destination."""
+    try:
+        if input("Save setup choices for future runs? [Y/n] ").strip().lower() not in ("", "y", "yes"):
+            return None
+        try:
+            import readline
+        except ImportError:
+            value = input(f"Save to [{default}]: ").strip()
+        else:
+            readline.set_startup_hook(lambda: readline.insert_text(default))
+            try:
+                value = input("Save to (Enter accepts, Ctrl-U clears): ").strip()
+            finally:
+                readline.set_startup_hook()
+        path = os.path.abspath(os.path.expanduser(value or default))
+        if path != default and os.path.exists(path):
+            if input(f"Replace {path}? [y/N] ").strip().lower() not in ("y", "yes"):
+                return None
+        return path
+    except (EOFError, KeyboardInterrupt):
+        return None
 
 
 @dataclass
@@ -27,7 +50,12 @@ class Row:
 
 
 class Picker:
-    def __init__(self, cfg: SetupConfig, comps: Dict[str, Component], cydir: str):
+    def __init__(self, cfg: SetupConfig, comps: Dict[str, Component], cydir: str, save_only: bool = False):
+        # save_only: opened from `cy --config` to edit the saved configuration for
+        # future ./build-setup.sh runs; the last row saves instead of starting setup.
+        self.save_only = save_only
+        self.title: Optional[str] = None   # overrides for screens that embed this picker (cy --config)
+        self.help: Optional[str] = None
         self.cfg = cfg
         self.comps = comps
         self.cydir = cydir
@@ -106,6 +134,9 @@ class Picker:
             why = sel.reasons.get(c.path)
             extra = " On: cloned and compiled into the chipyard sbt project." if c.sbt_generator else ""
             return f"{c.path}: {c.desc}." + (f" Forced on: {why}." if why else "") + extra
+        if self.save_only:
+            return ("Save for future ./build-setup.sh runs. Nothing runs now, and this checkout is not "
+                    "changed until you run setup again.")
         return "Start setup with this configuration (you can save it for next time afterwards)."
 
     def line_for(self, r: Row, sel):
@@ -143,7 +174,7 @@ class Picker:
             forced = "*" if c.path in sel.reasons and not c.core else " "
             text = f"    {mark}{forced}{c.label:<34} {c.desc}"
             return text, 0 if locked else (1 if st != OFF else 0)
-        return "  [ Start setup ]", 1
+        return ("  [ Save ]" if self.save_only else "  [ Start setup ]"), 1
 
     def draw(self, scr) -> None:
         scr.erase()
@@ -151,7 +182,7 @@ class Picker:
         sel = resolve(self.cfg, self.comps, self.cydir)
         rows = self.rows()
         self.cur = max(0, min(self.cur, len(rows) - 1))
-        body_h = max(1, h - 5)
+        body_h = max(1, h - 8)
         if self.cur < self.top:
             self.top = self.cur
         if self.cur >= self.top + body_h:
@@ -164,7 +195,13 @@ class Picker:
                 except curses.error:
                     pass
 
-        put(0, 0, " Chipyard setup ".ljust(w - 1), curses.A_REVERSE | curses.A_BOLD)
+        title = self.title or (" Chipyard setup: saved configuration (used by future ./build-setup.sh runs) "
+                               if self.save_only else " Chipyard setup ")
+        put(0, 0, title.ljust(w - 1), curses.A_REVERSE | curses.A_BOLD)
+        source = f"Loaded {self.cfg.source}" if self.cfg.source else f"No file loaded · {self.cfg.preset} preset"
+        put(1, 0, f" {source}", curses.color_pair(3))
+        put(2, 0, f" {PRIORITY}")
+        put(3, 0, f" Edits override the loaded file. Default save in repo as {FILENAME}", curses.A_DIM)
         for i, r in enumerate(rows[self.top:self.top + body_h]):
             text, color = self.line_for(r, sel)
             attr = curses.color_pair(color) if color else 0
@@ -172,10 +209,10 @@ class Picker:
                 attr |= curses.A_BOLD
             if self.top + i == self.cur:
                 attr |= curses.A_REVERSE
-            put(1 + i, 0, text.ljust(w - 1) if self.top + i == self.cur else text, attr)
+            put(4 + i, 0, text.ljust(w - 1) if self.top + i == self.cur else text, attr)
         put(h - 3, 0, "─" * (w - 1), curses.A_DIM)
         put(h - 2, 0, self.describe(rows[self.cur], sel), curses.A_DIM)
-        put(h - 1, 0, HELP, curses.A_DIM)
+        put(h - 1, 0, self.help or (HELP.replace("s start", "s save") if self.save_only else HELP), curses.A_DIM)
         scr.refresh()
 
     # --- input -----------------------------------------------------------
@@ -236,8 +273,8 @@ class Picker:
                 self.cycle(c, back)
 
 
-def pick(cfg: SetupConfig, comps: Dict[str, Component], cydir: str) -> bool:
+def pick(cfg: SetupConfig, comps: Dict[str, Component], cydir: str, save_only: bool = False) -> bool:
     """Edit cfg in place. Returns False if the user quit."""
-    picker = Picker(cfg, comps, cydir)
+    picker = Picker(cfg, comps, cydir, save_only)
     curses.wrapper(picker.run)
     return bool(picker.result)

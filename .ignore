@@ -1,0 +1,15 @@
+# Skip large dependencies in VS Code searches and ripgrep.
+# Several FireMarshal boards link to the same Linux and Buildroot trees.
+/software/firemarshal/boards/*/linux/
+/software/firemarshal/boards/*/distros/br/buildroot/
+/sims/firesim/platforms/f*/aws-fpga*/
+
+# Keep simulator sources and results searchable despite simulator .gitignore rules.
+!/sims/verilator/**
+!/sims/vcs/**
+!/sims/xcelium/**
+!/sims/firesim-staging/**
+!/sims/firesim/sim/generated-src/
+!/sims/firesim/sim/generated-src/**
+!/sims/firesim/sim/output/
+!/sims/firesim/sim/output/**

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEP_BY_NUM, STEPS, 
 from .console import Console, fmt_time
 from .plan import Options, Plan, build
 from .scheduler import DONE, Scheduler
+from .step_logs import new_run
 
 SKIP_FLAGS = {
     "--skip-pixi": [1], "--skip-conda": [1], "--skip-submodules": [2], "--skip-toolchain": [3],
@@ -31,15 +33,18 @@ def usage() -> str:
 Sets up Chipyard. Independent work runs concurrently: submodules clone in
 parallel, and each piece builds as soon as what it needs is on disk.
 
-What to set up comes from a config file ({cfgmod.DEFAULT_PATH}, or
-${cfgmod.ENV_VAR}, or --config). If there is none, an interactive picker
-opens (on a terminal) and offers to save your choices; otherwise the 'full'
-preset is used. Steps:
+Setup configuration, highest priority first
+  {cfgmod.PRIORITY}
+Repo and home both use {cfgmod.FILENAME}. Setup opens the form on a
+terminal even with a saved file. After success, save to the checkout
+or edit the destination. Without a terminal, use the first file found
+or the full preset. Steps:
 {steps}
 
 Configuration
   --config PATH           : Use this setup config file
-  --configure             : Open the picker even if a config file exists
+  --configure             : Force the picker (also with --preset or --dry-run)
+  --no-prompt             : Run without the picker or save prompt
   --preset NAME           : Ignore config files and use a preset ({', '.join(PRESETS)})
   --clone-jobs N|auto     : Concurrent git clones (auto: 4-16 by CPU count)
   --build-slots N|auto    : Concurrent native builds (auto: as many as fit in memory)
@@ -75,7 +80,9 @@ def parse(argv: List[str]):
     for f in SKIP_FLAGS:
         ap.add_argument(f, action="store_true", dest=f.lstrip("-").replace("-", "_"))
     ap.add_argument("--config")
-    ap.add_argument("--configure", action="store_true")
+    prompts = ap.add_mutually_exclusive_group()
+    prompts.add_argument("--configure", action="store_true")
+    prompts.add_argument("--no-prompt", action="store_true")
     ap.add_argument("--preset", choices=list(PRESETS))
     for key in cfgmod.SIZES:
         ap.add_argument("--" + key.replace("_", "-"))
@@ -94,47 +101,34 @@ def interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM", "dumb") != "dumb"
 
 
-def ask(prompt: str, default: str = "") -> str:
-    try:
-        ans = input(prompt).strip()
-    except EOFError:
-        return default
-    return ans or default
-
-
-def offer_save(cfg, comps) -> None:
-    if ask("Save this setup configuration for future runs? [Y/n] ", "y").lower() not in ("y", "yes"):
-        print(f"Not saved. Next time this picker opens again (or pass --preset {cfg.preset}).")
-        return
-    default = os.environ.get(cfgmod.ENV_VAR) or cfgmod.DEFAULT_PATH
-    raw = ask(f"Save as (a path, or a name for ~/.chipyard-setup-NAME.ini) [{default}]: ", default)
-    if "/" not in raw and not raw.endswith(".ini"):
-        raw = os.path.join("~", f".chipyard-setup-{raw}.ini")
-    path = os.path.expanduser(raw)
-    cfgmod.save(cfg, comps, path)
-    print(f"Saved {path}")
-    found = cfgmod.find_config(None)
-    if not found or os.path.realpath(found) != os.path.realpath(path):
-        print(f"To use it automatically: export {cfgmod.ENV_VAR}={path}   (or pass --config {path})")
-
-
 def choose_config(args, comps, cydir):
-    if args.preset:
-        cfg = cfgmod.SetupConfig(preset=args.preset)
-        return cfg, f"preset '{args.preset}'"
-    path = cfgmod.find_config(args.config)
-    cfg = cfgmod.load(path) if path else cfgmod.SetupConfig()
-    if path and not args.configure:
-        return cfg, f"{path} (change it with --configure)"
-    if not interactive():
-        if args.configure:
-            sys.exit("--configure needs an interactive terminal")
-        return cfg, "preset 'full' (no setup config found; not a terminal, so no picker)"
-    from . import tui
-    if not tui.pick(cfg, comps, cydir):
-        sys.exit("Setup cancelled.")
-    offer_save(cfg, comps)
-    return cfg, "interactive selection"
+    path = None if args.preset else cfgmod.find_config(args.config, cydir)
+    cfg = cfgmod.load(path) if path else cfgmod.SetupConfig(preset=args.preset or "full")
+    source = path or f"preset '{cfg.preset}'"
+    if args.configure and not interactive():
+        sys.exit("--configure needs an interactive terminal")
+    show = args.configure or (interactive() and not (args.no_prompt or args.dry_run or args.preset))
+    if show:
+        from . import tui
+        if not tui.pick(cfg, comps, cydir):
+            sys.exit("Setup cancelled.")
+        source = f"form based on {source}"
+    return cfg, source, show
+
+
+def save_after_run(cfg, comps, cydir, prompted):
+    path = cfgmod.config_path(cydir)
+    if prompted:
+        from . import tui
+        path = tui.save_destination(path)
+        if not path:
+            print("Setup configuration left unchanged.")
+            return
+    elif os.path.lexists(path):
+        # An unattended invocation must not replace a user's saved choices.
+        return
+    cfgmod.save(cfg, comps, path)
+    print(cfgmod.saved_message(cydir, path))
 
 
 def describe(sel, comps) -> List[str]:
@@ -159,7 +153,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.chdir(cydir)
     args = parse(sys.argv[1:] if argv is None else argv)
     comps = load_components(cydir)
-    cfg, source = choose_config(args, comps, cydir)
+    form, source, prompted = choose_config(args, comps, cydir)
+    cfg = copy.deepcopy(form)
 
     # Command-line flags override the config for this run only.
     if args.lean:
@@ -182,8 +177,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("WARNING: --use-unpinned-deps is ignored when using Pixi.")
 
     sel = cfgmod.resolve(cfg, comps, cydir)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    logdir = os.path.join(cydir, "setup", "logs", stamp)
+    logdir = "" if args.dry_run else new_run(cydir)
     opts = Options(verbose=args.verbose, github_token=args.github_token, invocation="build-setup.sh")
     plan = Plan(cydir=cydir, cfg=cfg, sel=sel, comps=comps, opts=opts, logdir=logdir)
     tasks = build(plan)
@@ -206,14 +200,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"  {t.name:<44} {'[' + t.pool + ']' if t.pool else '':<6} after: {', '.join(deps) or '-'}")
         return 0
 
+    cfgmod.save(cfg, comps, os.path.join(logdir, "config.ini"))
     console = Console(logdir, os.path.join(cydir, "build-setup.log"))
-    latest = os.path.join(cydir, "setup", "logs", "latest")
-    try:
-        if os.path.islink(latest) or os.path.exists(latest):
-            os.remove(latest)
-        os.symlink(stamp, latest)
-    except OSError:
-        pass
     sched = Scheduler(cydir, console, {"net": sizes["clone_jobs"], "cpu": sizes["build_slots"], "jvm": jvms},
                       dict(os.environ))
     sched.jobserver = resources.JobServer(sizes["make_jobs"], sched.sessions, console.info)
@@ -226,7 +214,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     console.start()
     for line in header:
         console.info(line)
-    console.info(f"per-task logs: {os.path.relpath(logdir, cydir)}/ (also setup/logs/latest)")
+    console.info(f"Task logs and run config in {os.path.relpath(logdir, cydir)}/")
+    console.info("Numbered step logs in setup/logs/latest/steps/")
     t0 = time.time()
     sched.jobserver.start()
     try:
@@ -252,7 +241,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     bad = [t for t in sched.tasks.values() if t.state != DONE]
     if ok:
         print(f"\nSetup complete! ({elapsed}, {len(sched.tasks)} tasks)")
-        print(f"Logs: {os.path.relpath(logdir, cydir)}/")
+        print(f"Logs: {os.path.relpath(logdir, cydir)}/ (steps in setup/logs/latest/steps/)")
+        try:
+            save_after_run(form, comps, cydir, prompted)
+        except OSError as e:
+            print(f"Could not save setup choices: {e}. Run config in {logdir}/config.ini", file=sys.stderr)
+            return 1
         return 0
     failed = [t for t in bad if t.state == "failed"]
     print(f"\nSetup FAILED after {elapsed}: {len(failed)} task(s) failed, "

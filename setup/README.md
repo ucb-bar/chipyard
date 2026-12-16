@@ -1,42 +1,59 @@
 # Chipyard setup
 
+For VS Code, see [Chipyard Tools](vscode/README.md) to install the optional
+Chisel source navigator and read-only submodule browser.
+
 `scripts/build-setup.sh` runs this. It sets up the same things as before:
 Pixi env, submodules, toolchain collateral, sbt pre-compile, FireSim,
 FireMarshal, CIRCT and clean-up. The difference is that independent work now
 runs concurrently, and you choose what gets set up.
 
+```sh
+./build-setup.sh                   # review the loaded choices and start setup
+./build-setup.sh --no-prompt       # use the saved choices without opening the form
+./build-setup.sh --dry-run         # preview the plan without writing files
+./build-setup.sh --preset minimal  # run the minimal preset directly
+cy --config                        # edit settings without running setup
 ```
-./build-setup.sh                 # uses your config, or opens the picker the first time
-./build-setup.sh --configure     # change your config
-./build-setup.sh --preset minimal --dry-run   # show what would run
-./build-setup.sh --serial        # the old one-step-at-a-time script
-```
-
-All the old flags still work (`--skip N`, `--skip-firesim`,
-`--use-lean-pixi`, `--build-circt`, ...). They override the config for that
-run only.
 
 ## Configuration
 
-Setup looks for a config in this order:
+The form shows the loaded path. Edits override its values. Setup uses the
+first available file in this order, without merging files.
 
-1. `--config PATH`
-2. `$CHIPYARD_SETUP_CONFIG`
-3. `~/.chipyard-setup.ini`
+1. `./build-setup.sh --config PATH` explicitly selects a file and requires it to exist.
+2. `$CHIPYARD_SETUP_CONFIG` selects a file for both setup and cy.
+3. `.chipyard-setup.ini` at the root of this Chipyard checkout holds local choices.
+4. `~/.chipyard-setup.ini` supplies defaults for new checkouts.
 
-If none is found and you are on a terminal, a picker opens (stdlib `curses`,
-no extra dependencies). You start from a preset and change only what you care
-about:
+If no file exists, setup starts with the full preset. The minimal preset
+includes core generators, the toolchain, sbt precompile and CIRCT. Relative
+config paths start at the Chipyard root, even in a subdirectory.
 
-- `full`: everything `build-setup.sh` always did.
-- `minimal`: core generators, the toolchain, sbt pre-compile and CIRCT; no
-  FireSim, FireMarshal, ctags or extras.
+On a terminal, `./build-setup.sh` opens the form on every ordinary run.
+Press `s` to start or `q` to cancel. After a successful run, press Enter to
+save and Enter again to accept the prefilled path. Edit the path or use
+Ctrl-U to clear it and save elsewhere. Answer `n` to leave the files alone.
+The default destination is always the checkout's Git-ignored
+`.chipyard-setup.ini`, so changing a home configuration creates a local copy.
+If an environment override remains set, it still takes priority next time.
 
-Afterwards it asks whether to save your choices. The default location is
-`~/.chipyard-setup.ini`; give it a name instead and it saves to
-`~/.chipyard-setup-NAME.ini`. Because the config lives in your home folder,
-every Chipyard checkout reuses it. When there is no terminal (CI), setup uses
-the `full` preset.
+`cy --config` uses the same form. Press Enter on **Save setup to** to edit the
+path. Press `s` to save changes without starting setup. The separate cy
+preferences stay in `~/.chipyard-cy.ini` or `$CY_CONFIG`. Use `cy --config list`
+to check the active setup file and priority order.
+
+- Non-interactive runs, `--no-prompt` and `--preset NAME` skip the form.
+  Successful unattended runs create the local config only if it is missing.
+  An explicit preset bypasses file lookup.
+- `--dry-run` skips the form and writes nothing. Add `--configure` to review
+  or change the selection before a dry run or a preset run.
+- Command-line options like `--skip N`, `--make-jobs` and `--use-lean-pixi`
+  override the form for one run. The run's log directory contains
+  `config.ini` with those overrides. Pass that file to `--config` to replay
+  the run. The default saved form retains the reusable choices.
+- `--serial` selects the legacy shell flow, which has its own flags and
+  does not use this form or INI file.
 
 The file is plain INI (see `cysetup/config.py` for every key):
 
@@ -158,6 +175,26 @@ refactoring `build.sbt` does not break it. When it is wrong anyway, the cost
 is an extra clone (over-reading) or a late one (the safety net above), not a
 failed setup.
 
+## What gets pushed to GitHub
+
+Selecting fewer submodules changes the local checkout. The parent commit
+continues to record every submodule path and pinned commit as a
+[Git link](https://git-scm.com/docs/gitsubmodules), even for an empty
+submodule directory. The picker and the clone steps leave those entries
+and `.gitmodules` intact. A fork or push of the same commit has the same
+submodule layout. The local setup file, run logs and generated root
+`env.sh` are ignored.
+
+Disabling a module does not remove a previous checkout. Already initialized
+optional generators can still be compiled. Use a fresh checkout to reproduce
+a smaller selection. Check `git diff --cached --submodule=short` before
+committing changes. A staged submodule revision, an edited `.gitmodules`,
+or tracked Pixi manifest and lockfile changes can still be committed.
+A custom config path may be outside the default ignore rules.
+
+See the [read-only reference proposal](readonly-submodules.md) for browsing
+uninitialized submodules without changing their checkout state.
+
 ## Adding a submodule
 
 - **A generator or library compiled by sbt:** add the submodule and its sbt
@@ -181,10 +218,19 @@ is prefixed with the task's name in that task's own color. On a terminal, the
 bottom rows are pinned and show what is running, for how long, and each
 task's latest line.
 
-Logs are written to:
+Each run has its own directory under `setup/logs/`. The `latest` symlink
+points to the newest run.
 
-- `setup/logs/<timestamp>/<task>.log` (also reachable as `setup/logs/latest/`)
-- `build-setup.log`, which combines all tasks
+- `setup/logs/latest/steps/02-submodules.log` combines Git initialization
+  and all clone tasks in output order. Other steps use the same numbered
+  naming scheme, including `03-toolchain.log` and `05-precompile.log`.
+- `setup/logs/latest/<task>.log` contains one task's output.
+- `setup/logs/latest/config.ini` records setup choices including run-only overrides.
+- `build-setup.log` combines the output of the latest invocation.
+
+The concurrent runner writes step logs as tasks produce output. The legacy
+`--serial` runner splits its combined log by step on exit, including on
+failure. It produces no task logs or run config.
 
 When output is not a terminal, setup prints plain prefixed lines plus a
 "still running" summary every minute.
@@ -201,4 +247,6 @@ When output is not a terminal, setup prints plain prefixed lines plus a
 | `cysetup/scheduler.py` | Dependency-driven runner with pools; tasks can be added mid-run |
 | `cysetup/resources.py` | Auto sizing (CPUs, memory) and the shared, load-aware make jobserver |
 | `cysetup/sbt.py` | sbt server client |
+| `cysetup/step_logs.py` | Run directories and grouping by numbered step |
 | `cysetup/console.py` | Prefixed output, pinned footer, and logs |
+| `cy/` | `cy`, the front end to make that `source env.sh` puts on `PATH` (via `scripts/pixi-env.sh`) (see `cy/README.md`) |

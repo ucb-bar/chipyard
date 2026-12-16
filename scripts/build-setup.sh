@@ -162,6 +162,7 @@ run_pixi() {
     fi
 }
 
+setup_status=0
 {
 
 #######################################
@@ -374,4 +375,6 @@ fi
 
 echo "Setup complete!"
 
-} 2>&1 | tee build-setup.log
+} 2>&1 | tee build-setup.log || setup_status=$?
+PYTHONPATH="$CYDIR/setup${PYTHONPATH:+:$PYTHONPATH}" python3 -m cysetup.step_logs "$CYDIR"
+exit "$setup_status"
