@@ -1,0 +1,127 @@
+# Sky130 technology config for the open-source flow (Yosys / OpenROAD /
+# KLayout or Magic / Netgen). Pair with example-openroad.yml and
+# ./hammer-driver-openroad (see the open-source block in the Makefile).
+# The Cadence flow uses example-sky130[-larger]-cadence.yml instead.
+
+# Technology Setup
+# Technology used is Sky130
+vlsi.core.technology: "hammer.technology.sky130"
+
+vlsi.core.max_threads: 12
+
+# Technology paths
+technology.sky130:
+  sky130A: "/tools/SkyWater/130/open-pdks/sky130/sky130A"
+  sram22_sky130_macros: "/tools/SkyWater/130/sram22_sky130_macros"
+
+  # Open-source standard cells from the openPDKs install above
+  stdcell_library: "sky130_fd_sc_hd"
+
+  # Extra tapeout collateral (modified level shifter, PoR, IO slices) that the
+  # Sky130 plugin loads alongside the openPDKs install
+  misc_tapeout_collateral: "/tools/SkyWater/130/cadence-skywater-130-pdk"
+
+  # this key is OPTIONAL, no NDA files will be used if it does not point to a valid path
+  sky130_nda: "/path/to/skywater-src-nda"
+
+# Layer map for KLayout's DEF -> GDS streamout at the end of OpenROAD P&R.
+# The PDK's sky130A.lyt leaves its LEF/DEF layer map empty, so pass it here.
+par.inputs.gds_map_file: "${technology.sky130.sky130A}/libs.tech/klayout/tech/sky130A.map"
+par.inputs.gds_map_file_meta: lazysubst
+
+# General Hammer Inputs
+
+# Hammer will auto-generate a CPF for simple power designs; see hammer/src/hammer-vlsi/defaults.yml for more info
+vlsi.inputs.power_spec_mode: "auto"
+vlsi.inputs.power_spec_type: "cpf"
+
+# Specify clock signals
+vlsi.inputs.clocks: [
+  {name: "clock_uncore", period: "20ns", uncertainty: "1ns"}
+]
+
+# Generate Make include to aid in flow
+vlsi.core.build_system: make
+
+
+# Placement Constraints
+vlsi.inputs.placement_constraints:
+  - path: "ChipTop"
+    type: toplevel
+    x: 0
+    y: 0
+    width: 3588
+    height: 2992
+    margins:
+      left: 10.12
+      right: 10.12
+      top: 10.88
+      bottom: 10.88
+
+  # Place SRAM memory instances
+  # data cache
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_0/rockettile_dcache_data_arrays_0_ext/mem_0_0"
+    type: hardmacro
+    x: 49.68
+    y: 149.6
+    orientation: r90
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_1/rockettile_dcache_data_arrays_0_ext/mem_0_0"
+    type: hardmacro
+    x: 49.68
+    y: 748
+    orientation: r90
+
+  # tag array
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/frontend/icache/rockettile_icache_tag_array_0/rockettile_icache_tag_array_0_ext/mem_0_0"
+    type: hardmacro
+    x: 2612.8
+    y: 1033.6
+    orientation: mx90
+
+  # instruction cache
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/frontend/icache/rockettile_icache_data_arrays_0_0/rockettile_icache_data_arrays_0_0_ext/mem_0_0"
+    type: hardmacro
+    x: 2612.8
+    y: 149.6
+    orientation: mx90
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/frontend/icache/rockettile_icache_data_arrays_1_0/rockettile_icache_data_arrays_0_0_ext/mem_0_0"
+    type: hardmacro
+    x: 2612.8
+    y: 598.4
+    orientation: mx90
+
+
+# Power Straps
+par.power_straps_mode: generate
+par.generate_power_straps_method: by_tracks
+par.blockage_spacing: 2.0
+par.blockage_spacing_top_layer: met3
+par.generate_power_straps_options:
+  by_tracks:
+    strap_layers:
+      - met4
+      - met5
+    pin_layers:
+      - met5
+    blockage_spacing_met2: 4.0
+    blockage_spacing_met4: 2.0
+    track_width: 3
+    track_width_met5: 1
+    track_spacing: 5
+    track_start: 10
+    track_start_met5: 1
+    power_utilization: 0.1
+    power_utilization_met4: 0.1
+    power_utilization_met5: 0.1
+
+
+# Pin placement constraints
+vlsi.inputs.pin_mode: generated
+vlsi.inputs.pin.generate_mode: semi_auto
+vlsi.inputs.pin.assignments: [
+  {pins: "*", layers: ["met2", "met4"], side: "bottom"}
+]
+
+
+# SRAM Compiler compiler options
+vlsi.core.sram_generator_tool: "hammer.technology.sky130.sram_compiler"

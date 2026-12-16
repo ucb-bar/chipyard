@@ -22,11 +22,11 @@ This example gives a suggested file structure and build system. The ``vlsi/`` fo
 
   * A template file for tool environment configuration. Fill in the install and license server paths for your environment. For SLICE and BWRC affiliates, example environment configs are found `here <https://github.com/ucb-bar/hammer/tree/master/e2e/env>`__.
 
-* ``example-vlsi-sky130``
+* ``hammer-driver-cadence``
 
   * Entry point to Hammer. Contains example placeholders for hooks.
 
-* ``example-sky130.yml``, ``example-tools.yml``, ``example-designs/sky130-commercial.yml``
+* ``example-sky130-cadence.yml``, ``example-tools.yml``, ``example-designs/sky130-commercial.yml``
 
   * Hammer IR for this tutorial. For SLICE and BWRC affiliates, an example ASAP7 config is found `here <https://github.com/ucb-bar/hammer/tree/master/e2e/pdks>`__.
 
@@ -82,13 +82,13 @@ We will summarize a few files in this directory that will be important for the r
 
     cd ~chipyard/vlsi
 
-example-vlsi-sky130
-^^^^^^^^^^^^^^^^^^^
-This is the entry script with placeholders for hooks. In the ``ExampleDriver`` class, a list of hooks is passed in the ``get_extra_par_hooks``. Hooks are additional snippets of python and TCL (via ``x.append()``) to extend the Hammer APIs. Hooks can be inserted using the ``make_pre/post/replacement_hook`` methods as shown in this example. Refer to the Hammer documentation on hooks for a detailed description of how these are injected into the VLSI flow.
+hammer-driver-cadence
+^^^^^^^^^^^^^^^^^^^^^
+This is the entry script for the Cadence flow, containing its hooks. (The open-source flow uses ``hammer-driver-openroad`` instead.) In the ``Driver`` class, lists of hooks are returned by methods such as ``get_extra_par_hooks``. Hooks are additional snippets of python and TCL (via ``x.append()``) to extend the Hammer APIs. Hooks can be inserted using the ``make_pre/post/replacement_hook`` methods as shown in this example. Refer to the Hammer documentation on hooks for a detailed description of how these are injected into the VLSI flow.
 
 
-example-sky130.yml
-^^^^^^^^^^^^^^^^^^
+example-sky130-cadence.yml
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 This contains the Hammer configuration for this example project. Example clock constraints, power straps definitions, placement constraints, and pin constraints are given. Additional configuration for the extra libraries and tools are at the bottom.
 
 Add the following YAML keys to the top of this file to specify the location of the Sky130A PDK and SRAM macros.
@@ -113,11 +113,12 @@ To elaborate the ``TinyRocketConfig`` and set up all prerequisites for the build
 
 .. code-block:: shell
 
-    make buildfile tutorial=sky130-commercial
+    export CONFIG=TinyRocketConfig
+    export INPUT_CONFS="example-tools.yml example-sky130-cadence.yml example-designs/sky130-commercial.yml"
+    make buildfile
 
 The command ``make buildfile`` generates a set of Make targets in ``build/hammer.d``.
 It needs to be re-run if environment variables are changed.
-It is recommended that you edit these variables directly in the Makefile rather than exporting them to your shell environment.
 
 The ``buildfile`` make target has dependencies on both (1) the Verilog that is elaborated from all Chisel sources
 and (2) the mapping of memory instances in the design to SRAM macros;
@@ -127,15 +128,12 @@ This especially applies to the Sky130 Commercial vs OpenROAD tutorial flows, so 
 chipyard installations. If the wrong sources are generated, simply run ``make buildfile -B`` to rebuild all targets correctly.
 
 
-For the purpose of brevity, in this tutorial we will set the Make variable ``tutorial=sky130-commercial``,
-which will cause additional variables to be set in ``tutorial.mk``, a few of which are summarized as follows:
+The variables above select what the flow runs on. They may be exported in your shell as shown, passed on each ``make`` command line, or set as the defaults near the top of ``vlsi/Makefile``. They must be the same for every ``make`` invocation below:
 
 * ``CONFIG=TinyRocketConfig`` selects the target generator config in the same manner as the rest of the Chipyard framework. This elaborates a stripped-down Rocket Chip in the interest of minimizing tool runtime.
-* ``tech_name=sky130`` sets a few more necessary paths in the ``Makefile``, such as the appropriate Hammer plugin
-* ``TOOLS_CONF`` and ``TECH_CONF`` select the approproate YAML configuration files, ``example-tools.yml`` and ``example-sky130.yml``, which are described above
-* ``DESIGN_CONF`` and ``EXTRA_CONFS`` allow for additonal design-specific overrides of the Hammer IR in ``example-sky130.yml``
-* ``VLSI_OBJ_DIR=build-sky130-commercial`` gives the build directory a unique name to allow running multiple flows in the same repo. Note that for the rest of the tutorial we will still refer to this directory in file paths as ``build``, again for brevity.
-* ``VLSI_TOP`` is by default ``ChipTop``, which is the name of the top-level Verilog module generated in the Chipyard SoC configs. By instead setting ``VLSI_TOP=Rocket``, we can use the Rocket core as the top-level module for the VLSI flow, which consists only of a single RISC-V core (and no caches, peripherals, buses, etc). This is useful to run through this tutorial quickly, and does not rely on any SRAMs.
+* ``VLSI_TOP`` is by default ``ChipTop``, which is the name of the top-level Verilog module generated in the Chipyard SoC configs. By instead setting ``VLSI_TOP=Rocket``, we can use the Rocket core as the top-level module for the VLSI flow, which consists only of a single RISC-V core (and no caches, peripherals, buses, etc). This is useful to run through this tutorial quickly, and does not rely on any SRAMs. To do so, also append ``example-designs/sky130-rocket.yml`` to ``INPUT_CONFS``.
+* ``INPUT_CONFS`` lists the Hammer IR passed to Hammer, in order of increasing precedence: the tool configuration (``example-tools.yml``), the technology configuration (``example-sky130-cadence.yml``), both described above, and design-specific overrides from ``example-designs/``. Append your own YAML files (e.g. tool/PDK install paths) to the end of this list.
+* ``tech_name`` defaults to ``sky130`` in the ``Makefile``, which selects the appropriate Hammer technology plugin. ``VLSI_OBJ_DIR`` (default ``build``) may be set to give the build directory a unique name, allowing multiple flows to run in the same repo.
 
 Running the VLSI Flow
 ---------------------
@@ -144,7 +142,7 @@ Synthesis
 ^^^^^^^^^
 .. code-block:: shell
 
-    make syn tutorial=sky130-commercial
+    make syn
 
 Post-synthesis logs and collateral are in ``build/syn-rundir``. The raw quality of results data is available at ``build/syn-rundir/reports``, and methods to extract this information for design space exploration are a work in progress.
 
@@ -152,7 +150,7 @@ Place-and-Route
 ^^^^^^^^^^^^^^^
 .. code-block:: shell
 
-    make par tutorial=sky130-commercial
+    make par
 
 After completion, the final database can be opened in an interactive Innovus session via ``./build/par-rundir/generated-scripts/open_chip``.
 
@@ -166,14 +164,14 @@ To run DRC & LVS, and view the results in Calibre:
 
 .. code-block:: shell
 
-    make drc tutorial=sky130-commercial
+    make drc
     ./build/chipyard.harness.TestHarness.TinyRocketConfig-ChipTop/drc-rundir/generated-scripts/view_drc
-    make lvs tutorial=sky130-commercial
+    make lvs
     ./build/chipyard.harness.TestHarness.TinyRocketConfig-ChipTop/lvs-rundir/generated-scripts/view_lvs
 
 Some DRC errors are expected from this PDK, especially with regards to the SRAMs, as explained in the
 `Sky130 Hammer plugin README  <https://github.com/ucb-bar/hammer/blob/master/hammer/technology/sky130>`__.
-For this reason, the ``example-vlsi-sky130`` script black-boxes the SRAMs for DRC/LVS analysis.
+For this reason, the SRAMs can be black-boxed for DRC/LVS analysis with ``technology.sky130.drc_blackbox_srams`` and ``technology.sky130.lvs_blackbox_srams``.
 
 Simulation
 ^^^^^^^^^^
@@ -181,7 +179,7 @@ Simulation with VCS is supported, and can be run at the RTL- or gate-level (post
 
 .. code-block:: shell
 
-    make sim-rtl tutorial=sky130-commercial BINARY=$RISCV/riscv64-unknown-elf/share/riscv-tests/isa/rv64ui-p-simple
+    make sim-rtl BINARY=$RISCV/riscv64-unknown-elf/share/riscv-tests/isa/rv64ui-p-simple
 
 Post-synthesis and post-P&R simulations use the ``sim-syn`` and ``sim-par`` make targets, respectively.
 
@@ -193,7 +191,7 @@ Post-P&R power and rail (IR drop) analysis is supported with Voltus:
 
 .. code-block:: shell
 
-    make power-par tutorial=sky130-commercial
+    make power-par
 
 If you append the ``BINARY`` variable to the command, it will use the activity file generated from a ``sim-<syn/par>-debug`` run and report dynamic power & IR drop from the toggles encoded in the waveform.
 

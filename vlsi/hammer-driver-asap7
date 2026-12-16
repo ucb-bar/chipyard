@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Genus / Innovus entry point. Hammer's ASAP7 plugin supplies the P&R hooks."""
+
+import gzip
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from typing import List
+
+from hammer.vlsi import CLIDriver, HammerTool, HammerToolHookAction
+
+
+def prepare_stdcells(source: Path, obj_dir: Path) -> Path:
+    """Give Hammer a gzip-only NLDM directory without changing the PDK."""
+    nldm = source / "LIB/NLDM"
+    archives = sorted(nldm.glob("*.lib.7z"))
+    if not archives:
+        if not any(nldm.glob("*.lib.gz")):
+            raise SystemExit(f"No ASAP7 Liberty files in {nldm}. Initialize {source.name}.")
+        return source
+
+    # The version 27 plugin processes every *SEQ* file with gzip, so keep .7z files
+    # out of its search path, even if the checkout already contains both.
+    view = obj_dir / source.name
+    libs = view / "LIB/NLDM"
+    libs.mkdir(parents=True, exist_ok=True)
+    for name in ("CDL", "GDS", "LEF", "Verilog", "qrc", "techlef_misc"):
+        link = view / name
+        if link.is_symlink() and link.readlink() != source / name:
+            raise SystemExit(f"ASAP7_ROOT changed. Use a fresh VLSI_OBJ_DIR instead of {obj_dir}.")
+        if not link.is_symlink():
+            link.symlink_to(source / name)
+    for archive in archives:
+        target = libs / archive.with_suffix(".gz").name
+        if target.exists() and target.stat().st_mtime >= archive.stat().st_mtime:
+            continue
+        if not shutil.which("bsdtar"):
+            raise SystemExit("ASAP7 .lib.7z files require bsdtar. Activate the Chipyard environment.")
+        with TemporaryDirectory(dir=libs) as tmp:
+            converted = Path(tmp) / target.name
+            with gzip.open(converted, "wb", compresslevel=1) as out:
+                out.write(subprocess.check_output(["bsdtar", "-xOf", archive]))
+            converted.replace(target)
+    return view
+
+
+def setup_gds_scaling(tool: HammerTool) -> bool:
+    """Expose the plugin's external scaler as a command in batch Tcl."""
+    tool.append("""
+if {![info exists env(LD_LIBRARY_PATH)]} { set env(LD_LIBRARY_PATH) "" }
+proc asap7_gds_scale {cells gds} {
+    exec asap7_gds_scale $cells $gds >@stdout 2>@stderr
+}
+""")
+    return True
+
+
+class Driver(CLIDriver):
+    def get_extra_par_hooks(self) -> List[HammerToolHookAction]:
+        return [HammerTool.make_persistent_hook(setup_gds_scaling)]
+
+    def args_to_driver(self, args, default_options=None):
+        root = Path(os.environ.get("ASAP7_ROOT", "/scratch/asap7")).resolve()
+        obj_dir = Path(args["obj_dir"] or os.environ.get("HAMMER_DRIVER_OBJ_DIR", "obj_dir")).resolve()
+        version = os.environ.get("ASAP7_SC_VERSION", "28")
+        if version not in ("27", "28"):
+            raise SystemExit("ASAP7_SC_VERSION must be 27 or 28.")
+        cells = root / f"asap7sc7p5t_{version}"
+        layouts = ["R"] if version == "27" else ["R", "L", "SL", "SRAM"]
+        stamp = "201211" if version == "27" else "220121a"
+        required = [
+            root / "asap7_pdk_r1p7/cdslib/asap7_TechLib/asap7_fromAPR.layermap",
+            *(cells / "GDS" / f"{cells.name}_{vt}_{stamp}.gds" for vt in layouts),
+        ]
+        if args["action"] in ("syn", "par", "syn-par"):
+            required.append(cells / "qrc/qrcTechFile_typ03_scaled4xV06")
+        for path in required:
+            if not path.is_file():
+                raise SystemExit(f"Missing {path}. Set ASAP7_ROOT to the asap7 checkout and initialize "
+                                 f"the asap7_pdk_r1p7 and {cells.name} submodules.")
+        os.environ["ASAP7_ROOT"] = str(root)
+        os.environ["ASAP7_STDCELLS"] = str(prepare_stdcells(cells, obj_dir))
+        os.environ.setdefault("ASAP7_CADENCE_BIN", "/tools/Cadence/DDI231/bin")
+
+        # ASAP7's post-install script exits with status zero on GDS errors.
+        try:
+            driver, errors = super().args_to_driver(args, default_options)
+        except SystemExit as exc:
+            if exc.code is None:
+                raise SystemExit("ASAP7 setup failed. Check the PDK and gdstk or gdspy 1.4.") from exc
+            raise
+        key = "cadence.CDS_LIC_FILE"
+        if not driver.database.has_setting(key) or not driver.database.get_setting(key):
+            driver.database.set_setting(key, os.environ.get("CDS_LIC_FILE", ""))
+        return driver, errors
+
+
+if __name__ == "__main__":
+    Driver().main()

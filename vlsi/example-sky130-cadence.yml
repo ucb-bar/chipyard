@@ -2,7 +2,6 @@
 # Genus options
 vlsi.core.synthesis_tool: "hammer.synthesis.genus"
 synthesis.genus.version: "231_ISR4"
-# synthesis.genus.genus_bin: "/tools/cadence/DDI/DDI231_ISR4/bin/genus"
 synthesis.genus.genus_bin: "/tools/Cadence/DDI231/bin/genus"
 
 # Innovus options
@@ -67,8 +66,9 @@ vlsi.technology.routing_layers: null
 technology.sky130:
   sky130A: "/tools/SkyWater/130/open-pdks/sky130/sky130A" # TODO(jimfang) bump to tools
 
-  # The Scala configuration omits WithSky130EFIOCells, so keep the chip-only
-  # IO-ring, filler, PoR and level-shifter hooks disabled here as well.
+  # P&R-side switch for the block-level Sky130RocketConfig. The driver skips
+  # the IO ring, IO fillers, PoR/level-shifter placement and chip-only routing,
+  # then uses vlsi.inputs.pin.assignments for the ordinary ChipTop ports.
   use_io_cells: true
 
   # Mixed Cadence SCL / openPDKs profile validated by the assembled-chip LVS.
@@ -103,10 +103,10 @@ technology.sky130:
 
   misc_tapeout_collateral: "/tools/SkyWater/130/cadence-skywater-130-pdk"
 
-  # Same planner as the Caravel-sized ring, including explicit filler anchors.
-  io_plan_csv: "./example-sky130-pin-map-larger.csv"
+  # CSV is the source of truth; the driver regenerates its .io in par-rundir.
+  io_plan_csv: "./example-sky130-pin-map.csv"
   io_plan_csv_meta: prependlocal
-  io_file: "./chip-sky130-larger.io"
+  io_file: "./chip-sky130.io"
   io_file_meta: prependlocal
 
 # SRAM Compiler compiler options
@@ -114,11 +114,13 @@ vlsi.core.sram_generator_tool: "hammer.technology.sky130.sram_compiler"
 
 
 
-# Power Straps
+# Power Straps -- keep this thin by-tracks recipe synchronized with
+# example-sky130-larger-cadence.yml.
 par.power_straps_mode: generate
 par.generate_power_straps_method: by_tracks
 par.blockage_spacing: 2.0
-par.blockage_spacing_top_layer: met3
+# place_sram_macros supplies SRAM halos and PG blockages for both fresh and cached placements.
+par.blockage_spacing_top_layer: null
 par.generate_power_straps_options:
   by_tracks:
     generate_rail_layer: false # sky130_scl has a hook for rails
@@ -136,8 +138,6 @@ par.generate_power_straps_options:
 
     track_spacing: 0
 
-    track_start: 10
-    track_start: 12
     track_start: 16
     track_start_met5: 1
   
@@ -185,11 +185,9 @@ vlsi.inputs.placement_constraints:
     type: toplevel
     x: 0
     y: 0
-    width: 10000
-    height: 25000
+    width: 3588
+    height: 5188
     margins:
-      # Match the proven IO-ring offsets used by the PoR and reset-level-shifter
-      # routing hooks. These values are exact multiples of the 1 nm mfg grid.
       left: 249.78
       right: 249.78
       top: 252.08

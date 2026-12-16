@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+#
+# Hammer driver for the Cadence Sky130 flow (Genus / Innovus / Pegasus); see
+# the Cadence block in the Makefile. Its hooks target Cadence tool steps, so the
+# open-source flow uses ./hammer-driver-openroad instead.
 
 import json
 import os
@@ -883,7 +887,7 @@ proc sky130_check_sram_channels {sram_insts minimum_x halo} {
             lassign $pair a b gap
             puts "SRAM PG channel too narrow: $a <-> $b: gap=$gap um, required=$minimum_x um"
         }
-        error "Found [llength $bad] narrow SRAM PG channels. Rerun macro placement without cached SRAM hardmacro constraints; fixed coordinates cannot honor the new spacing."
+        error "Found [llength $bad] narrow SRAM PG channels. Check the macro spacing or rerun without cached SRAM placement."
     }
     puts "SRAM PG channel spacing checked for [llength $boxes] macros (minimum x gap $minimum_x um)"
 }
@@ -899,7 +903,7 @@ def place_sram_macros(x: HammerTool) -> bool:
 
       * route halo around each SRAM
       * placement halo around each SRAM
-      * PG-only route blockage covering the placement-halo polygon
+      * temporary MET1 PG blockage through power strap generation
 
     We intentionally retain the 8.28 um placement halo used by this flow,
     rather than Hammer's default/generated 2.2 um halo, because the larger
@@ -909,19 +913,6 @@ def place_sram_macros(x: HammerTool) -> bool:
       route halo: met1 -> met2
       PG blockage: met1
     """
-
-    # ----------------------------------------------------------------------
-    # Common SRAM protection TCL.
-    #
-    # This is used by both:
-    #
-    #   cold path:
-    #       SRAMs were placed by place_design -concurrent_macros
-    #
-    #   warm path:
-    #       SRAM coordinates came from cached Hammer placement constraints
-    #
-    # ----------------------------------------------------------------------
 
     channel = sram_macro_channel_plan(x)
     Path(x.run_dir, "sram-pg-channel-plan.json").write_text(json.dumps(channel, indent=2) + "\n")
@@ -989,14 +980,9 @@ def place_sram_macros(x: HammerTool) -> bool:
                 -snap_to_site
 
             # ----------------------------------------------------------
-            # PG-only routing blockage.
-            #
-            # Hammer generates this from the placement-halo polygon.
-            # This prevents PG routing on the protected lower layers
-            # throughout the SRAM + halo region.
-            #
-            # -pg_nets targets special PG routes. NanoRoute can still
-            # route regular VDD/VSS connections across this halo.
+            # Keep the MET1 rails out of SRAM pin escape corridors.
+            # After power_straps, restrict this blockage to the macro
+            # outline so regular supply connections can reach the pins.
             # ----------------------------------------------------------
 
             set pg_blockage_shape \
@@ -1014,17 +1000,7 @@ def place_sram_macros(x: HammerTool) -> bool:
         }
     '''
 
-    # ----------------------------------------------------------------------
-    # Warm path.
-    #
-    # SRAM placement was supplied through:
-    #
-    #     vlsi.inputs.placement_constraints
-    #
-    # Do not run concurrent macro placement again. Just reproduce the
-    # physical protection that the SRAMs need.
-    # ----------------------------------------------------------------------
-
+    # Manual and cached hardmacro placements both skip concurrent placement.
     if _has_cached_sram_placement(x):
         x.append(
             sram_keepout_tcl
@@ -1043,8 +1019,7 @@ def place_sram_macros(x: HammerTool) -> bool:
             }
             sky130_check_sram_channels $sram_insts $sky130_sram_channel_min_x $sky130_sram_channel_halo
 
-            # SRAM locations came from the placement-constraint cache.
-            # Lock them before normal standard-cell placement proceeds.
+            # Preserve the supplied locations during standard-cell placement.
             set_db $sram_insts .place_status fixed
 
             puts "place_sram_macros: warm path protected [llength $sram_insts] SRAMs"
@@ -1073,7 +1048,7 @@ def place_sram_macros(x: HammerTool) -> bool:
     #                     -min_space_to_macro
     # Reserve one complete VSS/VDD pair plus a grid period in the free
     # channel, so neither supply can miss the row rails due to grid phase.
-    
+
     x.append(
         sram_keepout_tcl
         + f'''
@@ -1747,101 +1722,45 @@ def replace_std_cells_post_power_straps(x: HammerTool) -> bool:
              ''')
     return True
 
-def repair_route_drcs(x: HammerTool) -> bool:
+def narrow_sram_pg_blockages(x: HammerTool) -> bool:
+    # The placement halo reserves space for pin escapes. A PG blockage over
+    # that space also flags the regular VDD/VSS routes to SRAM pins as shorts.
     x.append(r'''
-# A regular route can feed a tie or secondary supply pin inside a special-PG
-# keepout. Only a confirmed overlap with our own SRAM keepout can stop retries.
-# Never waive a marker or infer the offending pair from nearby metal alone.
-proc sky130_sram_pg_overlap {bbox net} {
-    set regular 0
-    set halo 0
-    foreach obj [get_obj_in_area -areas $bbox -layers met1 \
-                     -obj_type {wire patch_wire via route_blockage}] {
-        if {[get_db $obj .obj_type] eq "route_blockage"} {
-            if {![string match sky130_sram_met1_pg_* [get_db $obj .name]] ||
-                ![get_db $obj .is_only_pg_net] || [get_db $obj .is_except_pg_net]} {
-                return 0
-            }
-            set halo 1
-        } elseif {[get_db $obj .net.name] eq $net} {
-            set regular 1
+        set sram_insts [get_db insts -if {.base_cell.name == *sram22*}]
+        set pg_halos [get_db route_blockages -if {.name == sky130_sram_met1_pg_*}]
+        if {[llength $pg_halos] != [llength $sram_insts]} {
+            error "Expected one temporary MET1 PG blockage per SRAM22 instance"
         }
-    }
-    return [expr {$regular && $halo}]
-}
+        foreach halo $pg_halos {
+            delete_route_blockages -name [get_db $halo .name]
+        }
+        foreach inst $sram_insts {
+            create_route_blockage -pg_nets -layers met1 -rects [get_db $inst .bbox]
+        }
+    ''')
+    return True
 
-# Return the full count and the count that should drive another routing pass.
-proc sky130_met1_shorts {{report ""}} {
-    set counts [dict create regular_pg_sram_halo 0 regular_pg_blockage 0 special_pg 0 other 0]
-    set total 0
-    set rows {}
-    foreach marker [get_db markers] {
-        if {![string equal -nocase [get_db $marker .layer.name] met1]} {continue}
-        set message [string trim [get_db $marker .message]]
-        regsub -all {\s+} $message { } message
-        if {![string match -nocase *short* [get_db $marker .subtype]] &&
-            ![string match -nocase *short* $message]} {continue}
 
-        incr total
-        set bbox [get_db $marker .bbox]
-        set kind other
-        set shapes {}
-        if {[regexp -nocase {^Regular Wire of Net (VDD|VSS) & Routing Blockage(?: Type: Metal Short)?$} $message -> net]} {
-            set kind regular_pg_blockage
-            if {[sky130_sram_pg_overlap $bbox $net]} {
-                set kind regular_pg_sram_halo
-            }
-        } elseif {[regexp -nocase {Special Wire of Net (VDD|VSS)(?: |$)} $message -> net]} {
-            set kind special_pg
-            if {$report ne ""} {
-                foreach wire [get_obj_in_area -areas $bbox -layers met1 -obj_type special_wire] {
-                    if {[get_db $wire .net.name] eq $net} {
-                        lappend shapes [get_db $wire .shape]
-                    }
-                }
-            }
-        }
-        dict incr counts $kind
-        if {$report ne ""} {
-            lappend rows [join [list $kind [lindex $bbox 0] [lsort -unique $shapes] $message] "\t"]
-        }
-    }
-    if {$report ne ""} {
-        set out [open $report w]
-        puts $out "category\tbbox_um\tspecial_shapes\tmessage"
-        foreach row $rows {puts $out $row}
-        close $out
-    }
-    puts "##### MET1 short count after check_drc: $total ($counts)"
-    return [list $total [expr {$total - [dict get $counts regular_pg_sram_halo]}]]
-}
-''')
+def repair_route_drcs(x: HammerTool) -> bool:
     x.append(r'''
         puts "##### Final routing DRC repair"
         set max_passes 20
         for {set pass 1} {$pass <= $max_passes} {incr pass} {
-            puts "##### DRC repair pass $pass / $max_passes"
             check_drc
-            lassign [sky130_met1_shorts] total remaining
-            if {$remaining == 0} {
-                puts "##### Stopping route repair with $total MET1 marker(s) left for review"
+            set shorts [get_db markers -if {.layer.name == met1 && .subtype == Metal_Short}]
+            puts "##### DRC pass $pass / $max_passes: [llength $shorts] MET1 short markers"
+            if {![llength $shorts]} {break}
+            if {$pass == $max_passes} {
+                puts "##### WARNING: MET1 shorts remain after $max_passes passes"
                 break
             }
-            if {$pass < $max_passes} {
-                puts "##### Repairing routing: $remaining MET1 short(s) remain"
-                delete_routes -regular_wire_with_drc
-                route_design
-            } else {
-                puts "##### WARNING: reached maximum of $max_passes passes with $remaining MET1 repair candidates"
-            }
+            delete_routes -regular_wire_with_drc
+            route_design
         }
-
-        puts "##### Final DRC check"
-        check_drc
-        lassign [sky130_met1_shorts sky130-met1-shorts.tsv] total remaining
-        puts "##### FINAL MET1 SHORT COUNT: $total ($remaining repair candidates)"
+        puts "##### FINAL MET1 SHORT COUNT: [llength $shorts]"
     ''')
     return True
+
 
 def draw_areaidld(x: HammerTool) -> bool:
     x.append("create_shape -layer AREAIDLD -rect [get_db designs .core_bbox]")
@@ -2005,7 +1924,8 @@ class Driver(CLIDriver):
             HammerTool.make_replacement_hook("power_rail_straps_no_tapcells", power_rail_straps_no_tapcells),
             HammerTool.make_pre_insertion_hook("power_rail_straps_no_tapcells", unplace_std_cells_pre_power_straps),
             
-            HammerTool.make_post_insertion_hook("power_straps", replace_std_cells_post_power_straps),
+            HammerTool.make_post_insertion_hook("power_straps", narrow_sram_pg_blockages),
+            HammerTool.make_post_insertion_hook("narrow_sram_pg_blockages", replace_std_cells_post_power_straps),
             
             # TODO(jimfang) do we still need place_tap_cells if on sky130?
             

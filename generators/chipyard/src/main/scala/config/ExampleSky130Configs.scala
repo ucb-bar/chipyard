@@ -68,7 +68,7 @@ class Sky130ShuttleConfig extends Config(
   new SoCConfig)
 
 class Sky130DualShuttleConfig extends Config(
-  new shuttle.common.WithNShuttleCores(5) ++
+  new shuttle.common.WithNShuttleCores(2) ++
   new SoCConfig)
 
 class Sky130RocketConfigNoIO extends Config(

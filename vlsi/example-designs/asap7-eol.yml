@@ -1,0 +1,3 @@
+# Experimental V3/V5 EOL width correction in Hammer's cached 4x tech LEF.
+# https://github.com/The-OpenROAD-Project/asap7/issues/22
+technology.asap7.fix_v3_v5_eol: true
