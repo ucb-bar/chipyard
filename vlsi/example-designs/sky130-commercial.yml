@@ -1,4 +1,4 @@
-# Override configurations in ../example-sky130.yml
+# Override configurations in ../example-sky130-cadence.yml
 
 # Specify clock signals
 vlsi.inputs.clocks: [
@@ -6,10 +6,10 @@ vlsi.inputs.clocks: [
 ]
 
 # Placement Constraints
-# If overriding the placement constraints in example-sky130.yml,
+# If overriding the placement constraints in example-sky130-cadence.yml,
 # ensure one of the toplevel margin sides corresponding with the power pin metal layers
 # is set to 0 so that Innovus actually creates those pins (otherwise LVS will fail).
-# For example, in example-sky130.yml we set
+# For example, in example-sky130-cadence.yml we set
 #   par.generate_power_straps_options.by_tracks.pin_layers: 'met5'  # horizontal layer
 # therefore we must also set:
 #   vlsi.inputs.placement_constraints:

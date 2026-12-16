@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Run OpenROAD from the OpenROAD-flow-scripts container image, for machines without a native
+# OpenROAD build. Hammer calls this script in place of the openroad binary (see
+# par.openroad.openroad_bin in example-openroad.yml). Requires docker or podman.
+#
+# Host directories are mounted at the same paths inside the container, so the absolute paths
+# Hammer uses (run directory, PDK, the KLayout binary called for GDS streamout) resolve unchanged.
+#
+# Overrides:
+#   OPENROAD_IMAGE    container image (default: the version tested with Hammer's OpenROAD plugin)
+#   CONTAINER_ENGINE  docker or podman (default: whichever is found first)
+set -euo pipefail
+
+image="${OPENROAD_IMAGE:-docker.io/openroad/orfs:v3.0-4639-ga2bb042b6}"
+engine="${CONTAINER_ENGINE:-$(command -v docker || command -v podman || true)}"
+if [ -z "$engine" ]; then
+    echo "openroad-container: docker or podman is required (or point par.openroad.openroad_bin at a native openroad)" >&2
+    exit 1
+fi
+
+mounts=()
+for dir in /*; do
+    case "$dir" in
+        # system directories, plus /opt, which holds the image's own OpenROAD dependencies
+        /bin|/boot|/dev|/etc|/lib|/lib32|/lib64|/libx32|/lost+found|/opt|/proc|/root|/run|/sbin|/snap|/srv|/sys|/usr|/var) continue ;;
+    esac
+    [ -d "$dir" ] && mounts+=(-v "$dir:$dir")
+done
+
+if [ "$(basename "$engine")" = podman ]; then
+    user=(--userns=keep-id)
+else
+    user=(-u "$(id -u):$(id -g)")
+fi
+
+exec "$engine" run --rm -i "${user[@]}" "${mounts[@]}" \
+    -e HOME -e KLAYOUT_PATH -w "$PWD" \
+    "$image" /OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad "$@"

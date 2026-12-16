@@ -5,3 +5,15 @@ build
 src/test/output-*.json
 generated-src
 output.json
+
+# Hammer is managed as a standalone clone, not a submodule.
+/hammer/
+
+# Local ASAP7 checkout
+/pdks/asap7/
+
+# Open-source tool conda envs (see example-openroad.yml) and CI-created PDK/macros/config
+/.conda-*/
+/.sky130-pdk/
+/sram22_sky130_macros/
+/tutorial.yml

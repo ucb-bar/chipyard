@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 #
-# NOTE: the custom hooks are only used for sky130.
+# Hammer driver for the open-source Sky130 flow (Yosys / OpenROAD / KLayout or
+# Magic / Netgen); see the open-source block in the Makefile. Add hooks for
+# OpenROAD steps below. The Cadence flow uses ./hammer-driver-cadence, whose
+# hooks target Genus/Innovus/Pegasus steps and fail with other tools.
 
 import os
 

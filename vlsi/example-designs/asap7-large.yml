@@ -1,0 +1,119 @@
+# TinyRocketConfig P&R override. Load after par-input.json with -p.
+# Innovus uses 4x dimensions, giving a 401.76 x 250.56 um final die.
+# Keep X on the 0.216 site grid and Y at 0.096 + n * 0.192 for M4 clock pins.
+vlsi.inputs.placement_constraints:
+  - path: "ChipTop"
+    type: toplevel
+    x: 0
+    y: 0
+    width: 1607.04
+    height: 1002.24
+    margins:
+      left: 0
+      right: 0
+      top: 0
+      bottom: 0
+
+  # Hammer's strap check needs explicit dimensions from the scaled SRAM LEFs.
+  # Two D-cache banks, each split into four byte-wide macros.
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_0/rockettile_dcache_data_arrays_0_ext/mem_0_0"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 898.56
+    y: 172.896
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_0/rockettile_dcache_data_arrays_0_ext/mem_0_1"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 1088.64
+    y: 172.896
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_0/rockettile_dcache_data_arrays_0_ext/mem_0_2"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 1278.72
+    y: 172.896
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_0/rockettile_dcache_data_arrays_0_ext/mem_0_3"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 1468.8
+    y: 172.896
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_1/rockettile_dcache_data_arrays_0_ext/mem_0_0"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 898.56
+    y: 664.992
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_1/rockettile_dcache_data_arrays_0_ext/mem_0_1"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 1088.64
+    y: 664.992
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_1/rockettile_dcache_data_arrays_0_ext/mem_0_2"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 1278.72
+    y: 664.992
+    orientation: "r0"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/dcache/data/rockettile_dcache_data_arrays_1/rockettile_dcache_data_arrays_0_ext/mem_0_3"
+    type: hardmacro
+    master: "SRAM1RW2048x8"
+    width: 82.208
+    height: 164.364
+    x: 1468.8
+    y: 664.992
+    orientation: "r0"
+    top_layer: "M4"
+
+  # Face the I-cache pins toward the core.
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/frontend/icache/rockettile_icache_data_arrays_0_0/rockettile_icache_data_arrays_0_0_ext/mem_0_0"
+    type: hardmacro
+    master: "SRAM1RW512x32"
+    width: 89.248
+    height: 150.568
+    x: 69.12
+    y: 172.896
+    orientation: "my"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/frontend/icache/rockettile_icache_data_arrays_1_0/rockettile_icache_data_arrays_0_0_ext/mem_0_0"
+    type: hardmacro
+    master: "SRAM1RW512x32"
+    width: 89.248
+    height: 150.568
+    x: 69.12
+    y: 664.992
+    orientation: "my"
+    top_layer: "M4"
+  - path: "ChipTop/system/tile_prci_domain/element_reset_domain_rockettile/frontend/icache/rockettile_icache_tag_array_0/rockettile_icache_tag_array_0_ext/mem_0_0"
+    type: hardmacro
+    master: "SRAM1RW64x21"
+    width: 23.248
+    height: 56.556
+    x: 172.8
+    y: 472.8
+    orientation: "my"
+    top_layer: "M4"

@@ -9,3 +9,27 @@ vlsi.core.drc_tool: "hammer.drc.klayout"
 # vlsi.core.drc_tool: "hammer.drc.magic"
 # LVS: Netgen
 vlsi.core.lvs_tool: "hammer.lvs.netgen"
+
+# Tool binaries from the conda envs created in vlsi/ (paths are relative to this file).
+# Each tool gets its own env, since their dependencies conflict:
+#   conda create -y --prefix ./.conda-yosys    -c conda-forge yosys=0.72
+#   conda create -y --prefix ./.conda-openroad -c jimfangx -c conda-forge jimfangx::openroad=26Q1
+#   conda create -y --prefix ./.conda-klayout  -c jimfangx -c conda-forge jimfangx::klayout=0.30.14
+#   conda create -y --prefix ./.conda-signoff  -c conda-forge magic=8.3.678 netgen-lvs=1.5.336
+# openroad and klayout come from the jimfangx channel (jimfangx/openroad-feedstock and
+# jimfangx/klayout-feedstock): conda-forge has no OpenROAD, and its KLayout lacks the Ruby
+# support KLayout DRC decks need. Hammer's OpenROAD plugin is tested with OpenROAD 26Q1.
+# Without conda, ./openroad-container runs OpenROAD from a docker/podman image instead:
+# set par.openroad.openroad_bin to it.
+synthesis.yosys.yosys_bin: ".conda-yosys/bin/yosys"
+synthesis.yosys.yosys_bin_meta: prependlocal
+par.openroad.openroad_bin: ".conda-openroad/bin/openroad"
+par.openroad.openroad_bin_meta: prependlocal
+par.openroad.klayout_bin: ".conda-klayout/bin/klayout"
+par.openroad.klayout_bin_meta: prependlocal
+drc.klayout.klayout_bin: ".conda-klayout/bin/klayout"
+drc.klayout.klayout_bin_meta: prependlocal
+drc.magic.magic_bin: ".conda-signoff/bin/magic"
+drc.magic.magic_bin_meta: prependlocal
+lvs.netgen.netgen_bin: ".conda-signoff/bin/netgen"
+lvs.netgen.netgen_bin_meta: prependlocal
