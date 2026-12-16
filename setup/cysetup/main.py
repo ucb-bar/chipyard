@@ -44,7 +44,7 @@ or the full preset. Steps:
 Configuration
   --config PATH           : Use this setup config file
   --configure             : Force the picker (also with --preset or --dry-run)
-  --no-prompt             : Run without the picker or save prompt
+  --no-prompt -n          : Run without the setup form or save prompt
   --preset NAME           : Ignore config files and use a preset ({', '.join(PRESETS)})
   --clone-jobs N|auto     : Concurrent git clones (auto: 4-16 by CPU count)
   --build-slots N|auto    : Concurrent native builds (auto: as many as fit in memory)
@@ -82,7 +82,7 @@ def parse(argv: List[str]):
     ap.add_argument("--config")
     prompts = ap.add_mutually_exclusive_group()
     prompts.add_argument("--configure", action="store_true")
-    prompts.add_argument("--no-prompt", action="store_true")
+    prompts.add_argument("-n", "--no-prompt", action="store_true")
     ap.add_argument("--preset", choices=list(PRESETS))
     for key in cfgmod.SIZES:
         ap.add_argument("--" + key.replace("_", "-"))
@@ -243,6 +243,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"\nSetup complete! ({elapsed}, {len(sched.tasks)} tasks)")
         print(f"Logs: {os.path.relpath(logdir, cydir)}/ (steps in setup/logs/latest/steps/)")
         try:
+            plan.save_sbt_generators()
             save_after_run(form, comps, cydir, prompted)
         except OSError as e:
             print(f"Could not save setup choices: {e}. Run config in {logdir}/config.ini", file=sys.stderr)

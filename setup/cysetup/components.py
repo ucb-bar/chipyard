@@ -340,7 +340,8 @@ def sbt_model(cydir: str) -> SbtModel:
     checked against it once sbt has loaded (see plan.run_sbt_lane).
     """
     try:
-        text = open(os.path.join(cydir, "build.sbt")).read()
+        with open(os.path.join(cydir, "build.sbt"), encoding="utf-8") as source:
+            text = source.read()
     except OSError:
         return SbtModel({}, {}, {})
     text = _COMMENT.sub(" ", text)

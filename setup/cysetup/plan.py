@@ -17,6 +17,7 @@ import glob
 import json
 import os
 import platform
+import tempfile
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
@@ -52,6 +53,26 @@ class Plan:
 
     def step(self, k: str) -> bool:
         return self.sel.steps[k]
+
+    def sbt_generators(self) -> str:
+        # Include resolved dependencies, never stale checkouts from an earlier run.
+        return ",".join(sorted(os.path.basename(path) for path in self.sel.sbt_generators()
+                               if self.comps[path].sbt_generator))
+
+    def save_sbt_generators(self) -> None:
+        if not (self.step("submodules") or self.step("precompile")):
+            return
+        folder = os.path.join(self.cydir, ".cy")
+        path = os.path.join(folder, "sbt-generators")
+        contents = self.sbt_generators() + "\n"
+        os.makedirs(folder, exist_ok=True)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as old:
+                if old.read() == contents:
+                    return  # Make uses the timestamp to invalidate the generator jar.
+        with tempfile.NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
+            tmp.write(contents)
+        os.replace(tmp.name, path)
 
     def clone_task(self, path: str) -> Optional[str]:
         """Task name that provides `path`, or None if it is not cloned this run."""
@@ -382,13 +403,8 @@ def _closure(graph: Dict[str, dict], roots: List[str]) -> List[str]:
 def run_sbt_lane(ctx: TaskCtx, p: Plan) -> None:
     cy = p.cydir
     paths = list(p.comps)
-    # The optional generators build.sbt will see once setup is done: the selected
-    # ones plus any already checked out (a later `make` detects those by .git), so
-    # setup compiles exactly what later builds use.
-    present = [x for x, c in p.comps.items() if c.sbt_generator and os.path.exists(os.path.join(cy, x, ".git"))]
-    gens = sorted({os.path.basename(x) for x in p.sel.sbt_generators() + present if x.startswith("generators/")})
     graph_file = os.path.join(p.logdir, "sbt-graph.json")
-    env = dict(ctx.env, CHIPYARD_SBT_GENERATORS=",".join(gens), CHIPYARD_SETUP_GRAPH=graph_file)
+    env = dict(ctx.env, CHIPYARD_SBT_GENERATORS=p.sbt_generators(), CHIPYARD_SETUP_GRAPH=graph_file)
 
     def cloned(sub: str) -> Optional[bool]:
         """True once cloned, False if its clone failed, None while pending."""

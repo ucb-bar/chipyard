@@ -6,13 +6,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "setup"))
 sys.path.insert(0, str(ROOT / "setup/cy"))
 
-from cysetup import config, main, step_logs, tui
+from cysetup import config, main, plan, step_logs, tui
 from cysetup.components import Component, STEPS
 from cytool import jobs, repo
 
@@ -69,7 +69,7 @@ class SetupTests(unittest.TestCase):
             cfg, _, _ = main.choose_config(main.parse([]), comps, self.root)
             self.assertEqual(cfg.source, str(self.local))
             self.assertEqual(pick.call_count, 1)
-            for flags in (["--no-prompt"], ["--dry-run"], ["--preset", "minimal"]):
+            for flags in (["-n"], ["--no-prompt"], ["--dry-run"], ["--preset", "minimal"]):
                 self.assertFalse(main.choose_config(main.parse(flags), comps, self.root)[2])
             self.assertEqual(pick.call_count, 1)
         cfg.make_jobs = 6
@@ -114,7 +114,7 @@ class SetupTests(unittest.TestCase):
         self.assertIn("[ctags] tag output", (latest / "steps/04-ctags.log").read_text())
         self.assertIn("tag output", (latest / "ctags.log").read_text())
         self.assertIn("tag output", (self.root / "build-setup.log").read_text())
-        self.command("git", "check-ignore", ".chipyard-setup.ini")
+        self.command("git", "check-ignore", config.FILENAME, status=1)
         self.command("git", "check-ignore", str(latest.resolve() / "config.ini"))
         before = latest.resolve()
         self.local.write_text("[setup]\npreset = minimal\n")
@@ -125,6 +125,46 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.local.read_text(), "[setup]\npreset = minimal\n")
         self.command(*build, "--serial", status=7)
         self.assertIn("failed task", (latest / "steps/04-ctags.log").read_text())
+
+    def test_committed_setup_follows_clone(self):
+        self.make_checkout()
+        self.home.write_text("[setup]\npreset = full\nmake_jobs = 8\n")
+        config.save(config.SetupConfig(preset="minimal"), {}, str(self.local))
+        self.command("git", "add", ".gitignore", config.FILENAME)
+        self.command("git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                     "commit", "-qm", "Share setup choices")
+        clone = self.root.parent / "another-checkout"
+        self.command("git", "clone", "-q", ".", str(clone))
+        cfg, _, _ = main.choose_config(main.parse(["--no-prompt"]), {}, clone)
+        self.assertEqual(cfg.source, str(clone / config.FILENAME))
+        self.assertEqual(cfg.preset, "minimal")
+        self.assertEqual(cfg.make_jobs, config.AUTO)
+
+    def test_sbt_excludes_previously_cloned_generators(self):
+        ara = self.root / "generators/ara"
+        ara.mkdir(parents=True)
+        (ara / ".git").touch()
+        (ara / "local.scala").write_text("local edits")
+        comps = {p: Component(p, sbt_generator=True) for p in ("generators/ara", "generators/gemmini")}
+        cfg = config.SetupConfig(preset="minimal", choices={"generators/gemmini": "on"})
+        sel = config.resolve(cfg, comps, str(self.root))
+        setup = plan.Plan(str(self.root), cfg, sel, comps, plan.Options(), str(self.root))
+        with patch.object(plan, "SbtServer") as server, patch.object(plan, "_sbt_batch") as batch:
+            server.return_value.start.side_effect = plan.SbtError("batch only")
+            plan.run_sbt_lane(Mock(env={}), setup)
+            self.assertEqual(server.call_args.args[1]["CHIPYARD_SBT_GENERATORS"], "gemmini")
+            self.assertEqual(batch.call_args.args[2]["CHIPYARD_SBT_GENERATORS"], "gemmini")
+        selection = self.root / ".cy/sbt-generators"
+        setup.save_sbt_generators()
+        self.assertEqual(selection.read_text().strip(), "gemmini")
+        os.utime(selection, (10, 10))
+        setup.save_sbt_generators()
+        self.assertEqual(selection.stat().st_mtime, 10)
+        cfg.choices.clear()
+        setup.sel = config.resolve(cfg, comps, str(self.root))
+        setup.save_sbt_generators()
+        self.assertEqual(selection.read_text().strip(), "")
+        self.assertEqual((ara / "local.scala").read_text(), "local edits")
 
     def test_grouping(self):
         for name, step in (("git-init", "submodules"), ("clone:generators/extra", "submodules"),

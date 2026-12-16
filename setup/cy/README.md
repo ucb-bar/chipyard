@@ -168,6 +168,8 @@ run.json  output.log  manifest.json  files/sims/verilator/output/.../rv64ui-p-si
 The setup section loads the first file found via `$CHIPYARD_SETUP_CONFIG`,
 the checkout's `.chipyard-setup.ini`, then `~/.chipyard-setup.ini`. Changes
 default to the checkout, even when the form loaded a home file.
+Commit the checkout's `.chipyard-setup.ini` to share those setup choices
+with other clones. Personal cy preferences remain separate.
 
 | Setting | Default | |
 |---|---|---|

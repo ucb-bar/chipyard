@@ -80,9 +80,7 @@ class SetupConfig:
         st = self.choices.get(comp.path, comp.presets.get(self.preset, OFF))
         if st == OFF:
             return OFF
-        # A generator that is cloned is also compiled: build.sbt includes every
-        # optional generator whose submodule is checked out, so later `make`
-        # runs would compile it anyway. Everything else is just cloned.
+        # Selected optional generators participate in the Chipyard build.
         return BUILD if comp.sbt_generator else CLONE
 
     def apply_preset(self, preset: str) -> None:

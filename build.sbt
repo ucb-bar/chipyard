@@ -273,7 +273,7 @@ lazy val chipyard = {
     })
     .settings(dspExcludeSettings: _*)
 
-  // Optional modules discovered via initialized submodules (no env or manifest)
+  // Optional modules whose Chipyard-facing sources are compiled into this project
   val optionalModules: Seq[(String, ProjectReference)] = Seq(
     // Generators with Chipyard-facing glue compiled from their repos
     "cva6" -> cva6,
@@ -292,10 +292,12 @@ lazy val chipyard = {
     "fft-generator" -> fft_generator
   )
 
-  // Discover optional modules if their submodule is initialized. setup/ sets
-  // CHIPYARD_SBT_GENERATORS to the selected list instead, because it loads sbt
-  // before the selected submodules have finished cloning.
-  val selectedGenerators = sys.env.get("CHIPYARD_SBT_GENERATORS").map(_.split(",").map(_.trim).filter(_.nonEmpty).toSet)
+  // Setup loads sbt before clones finish. Later builds use the last successful
+  // selection, even when empty. Fall back to .git discovery for older checkouts.
+  val selectionFile = file(".cy/sbt-generators")
+  val selectedGenerators = sys.env.get("CHIPYARD_SBT_GENERATORS")
+    .orElse(if (selectionFile.isFile) Some(IO.read(selectionFile)) else None)
+    .map(_.split(",").map(_.trim).filter(_.nonEmpty).toSet)
   val discovered = optionalModules.filter { case (dir, _) =>
     selectedGenerators.map(_.contains(dir)).getOrElse(file(s"generators/$dir/.git").exists)
   }

@@ -10,7 +10,7 @@ runs concurrently, and you choose what gets set up.
 
 ```sh
 ./build-setup.sh                   # review the loaded choices and start setup
-./build-setup.sh --no-prompt       # use the saved choices without opening the form
+./build-setup.sh -n                # same as --no-prompt, skip the form and save prompt
 ./build-setup.sh --dry-run         # preview the plan without writing files
 ./build-setup.sh --preset minimal  # run the minimal preset directly
 cy --config                        # edit settings without running setup
@@ -23,8 +23,8 @@ first available file in this order, without merging files.
 
 1. `./build-setup.sh --config PATH` explicitly selects a file and requires it to exist.
 2. `$CHIPYARD_SETUP_CONFIG` selects a file for both setup and cy.
-3. `.chipyard-setup.ini` at the root of this Chipyard checkout holds local choices.
-4. `~/.chipyard-setup.ini` supplies defaults for new checkouts.
+3. `.chipyard-setup.ini` at the checkout root holds the project's setup choices.
+4. `~/.chipyard-setup.ini` supplies personal defaults when the project has no setup file.
 
 If no file exists, setup starts with the full preset. The minimal preset
 includes core generators, the toolchain, sbt precompile and CIRCT. Relative
@@ -34,16 +34,23 @@ On a terminal, `./build-setup.sh` opens the form on every ordinary run.
 Press `s` to start or `q` to cancel. After a successful run, press Enter to
 save and Enter again to accept the prefilled path. Edit the path or use
 Ctrl-U to clear it and save elsewhere. Answer `n` to leave the files alone.
-The default destination is always the checkout's Git-ignored
-`.chipyard-setup.ini`, so changing a home configuration creates a local copy.
+The default destination is the checkout's `.chipyard-setup.ini`, so changing
+a home configuration creates a copy in the checkout.
 If an environment override remains set, it still takes priority next time.
+
+To share a setup across machines, save the form and commit the root
+`.chipyard-setup.ini` alongside your code. A fresh clone loads those choices
+automatically. Run `./build-setup.sh --no-prompt` to use them without opening
+the form. Leave `clone_jobs`, `build_slots` and `make_jobs` on `auto` to
+adapt to each machine. Logs and per-run snapshots under `setup/logs/` stay
+Git-ignored.
 
 `cy --config` uses the same form. Press Enter on **Save setup to** to edit the
 path. Press `s` to save changes without starting setup. The separate cy
 preferences stay in `~/.chipyard-cy.ini` or `$CY_CONFIG`. Use `cy --config list`
 to check the active setup file and priority order.
 
-- Non-interactive runs, `--no-prompt` and `--preset NAME` skip the form.
+- Non-interactive runs, `-n` (`--no-prompt`) and `--preset NAME` skip the form.
   Successful unattended runs create the local config only if it is missing.
   An explicit preset bypasses file lookup.
 - `--dry-run` skips the form and writes nothing. Add `--configure` to review
@@ -79,10 +86,10 @@ Chipyard after you saved the file.
 
 How much of each submodule gets set up:
 
-- Every submodule is on or off. An optional generator that is on is cloned
-  and compiled into the `chipyard` sbt project. There is no clone-only level:
-  `build.sbt` includes every optional generator that is checked out, so a
-  later `make` would compile it anyway.
+- An enabled optional generator is cloned and compiled into the `chipyard`
+  sbt project. Turning it off leaves any existing checkout and local edits
+  intact. Setup excludes it from compilation unless another selected project
+  requires it, such as Radiance requiring Gemmini.
 - Core submodules are always cloned and compiled. "Core" is read from
   `build.sbt`: every submodule holding a project that `chipyard` or `tapeout`
   needs, minus the optional generators.
@@ -120,8 +127,13 @@ pixi ─────┼──┬─ sbt          load build.sbt once, download d
     dumps each project's folder and project dependencies. Setup maps those
     folders to submodules, so a new generator needs no setup changes. Add its
     sbt project and submodule, and it compiles once its submodules are cloned.
-  - Because sbt loads before the clones finish, the selection is passed in
-    `$CHIPYARD_SBT_GENERATORS`. Otherwise sbt checks for `.git` folders.
+  - Setup passes the resolved selection in `$CHIPYARD_SBT_GENERATORS` so sbt
+    can load before cloning finishes. Successful setup runs that include
+    submodule initialization or Scala precompilation record the selection in
+    `.cy/sbt-generators` for subsequent `make` and sbt runs. An empty selection
+    disables all optional generators. Without either selection, sbt discovers
+    initialized submodules by their `.git` entries. Rerun setup after editing
+    the INI to apply your new choices.
   - If a submodule with its own `build.sbt` arrives after sbt has loaded,
     setup reloads sbt before compiling projects that depend on it.
   - Safety net: once sbt has loaded, its real graph is checked against the
