@@ -33,6 +33,12 @@ public:
               const std::vector<std::string> &args,
               bool has_mem,
               int64_t mem_host_offset);
+  tsibridge_t(simif_t &simif,
+              const TSIBRIDGEMODULE_struct &mmio_addrs,
+              int tsino,
+              const std::vector<std::string> &args,
+              bool has_mem,
+              int64_t mem_host_offset);
   ~tsibridge_t();
   virtual void init();
   virtual void tick();
@@ -40,10 +46,17 @@ public:
   virtual int exit_code();
 
 private:
+  tsibridge_t(simif_t &simif,
+              loadmem_t *loadmem_widget,
+              const TSIBRIDGEMODULE_struct &mmio_addrs,
+              int tsino,
+              const std::vector<std::string> &args,
+              bool has_mem,
+              int64_t mem_host_offset);
   const TSIBRIDGEMODULE_struct mmio_addrs;
-  loadmem_t &loadmem_widget;
+  loadmem_t *loadmem_widget;
 
-  firesim_tsi_t *fesvr;
+  firesim_tsi_t *fesvr = nullptr;
   bool has_mem;
   // host memory offset based on the number of memory models and their size
   int64_t mem_host_offset;

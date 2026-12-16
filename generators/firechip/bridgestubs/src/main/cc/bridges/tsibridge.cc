@@ -17,9 +17,29 @@ tsibridge_t::tsibridge_t(simif_t &simif,
                          const std::vector<std::string> &args,
                          bool has_mem,
                          int64_t mem_host_offset)
+    : tsibridge_t(simif, &loadmem_widget, mmio_addrs, tsino, args, has_mem,
+                  mem_host_offset) {}
+
+tsibridge_t::tsibridge_t(simif_t &simif,
+                         const TSIBRIDGEMODULE_struct &mmio_addrs,
+                         int tsino,
+                         const std::vector<std::string> &args,
+                         bool has_mem,
+                         int64_t mem_host_offset)
+    : tsibridge_t(simif, nullptr, mmio_addrs, tsino, args, has_mem,
+                  mem_host_offset) {}
+
+tsibridge_t::tsibridge_t(simif_t &simif,
+                         loadmem_t *loadmem_widget,
+                         const TSIBRIDGEMODULE_struct &mmio_addrs,
+                         int tsino,
+                         const std::vector<std::string> &args,
+                         bool has_mem,
+                         int64_t mem_host_offset)
     : bridge_driver_t(simif, &KIND), mmio_addrs(mmio_addrs),
       loadmem_widget(loadmem_widget), has_mem(has_mem),
       mem_host_offset(mem_host_offset) {
+  assert((!has_mem || loadmem_widget) && "TSI memory bypass requires LoadMem");
 
   const std::string num_equals = std::to_string(tsino) + std::string("=");
   const std::string prog_arg = std::string("+prog") + num_equals;
@@ -137,12 +157,12 @@ void tsibridge_t::handle_loadmem_read(firesim_loadmem_t loadmem) {
   mpz_t buf;
   mpz_init(buf);
   while (loadmem.size > 0) {
-    loadmem_widget.read_mem(loadmem.addr + mem_host_offset, buf);
+    loadmem_widget->read_mem(loadmem.addr + mem_host_offset, buf);
 
     // If the read word is 0; mpz_export seems to return an array with length 0
     size_t beats_requested =
-        (loadmem.size / sizeof(uint32_t) > loadmem_widget.get_mem_data_chunk())
-            ? loadmem_widget.get_mem_data_chunk()
+        (loadmem.size / sizeof(uint32_t) > loadmem_widget->get_mem_data_chunk())
+            ? loadmem_widget->get_mem_data_chunk()
             : loadmem.size / sizeof(uint32_t);
     // The number of beats exported from buf; may be less than beats requested.
     size_t non_zero_beats;
@@ -176,7 +196,7 @@ void tsibridge_t::handle_loadmem_write(firesim_loadmem_t loadmem) {
              0,
              0,
              buf);
-  loadmem_widget.write_mem_chunk(
+  loadmem_widget->write_mem_chunk(
       loadmem.addr + mem_host_offset, data, loadmem.size);
   mpz_clear(data);
 }
