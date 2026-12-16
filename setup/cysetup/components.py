@@ -172,6 +172,11 @@ REGISTRY: Dict[str, Component] = {c.path: c for c in [
        priority=3),
     _c("tools/install-circt", "tools", "CIRCT download helper", presets=_ALL, needed_by=("circt",), priority=3),
     _c("tools/circt", "tools", "CIRCT sources (only for --build-circt)", recursive=False, priority=6),
+    # Installed editable into the Pixi environment (pixi-reqs/pixi.toml points at it),
+    # so it is cloned before the environment is built. Its one nested submodule
+    # (e2e/hammer-mentor-plugins) is private and not needed: not recursive.
+    _c("vlsi/hammer", "tools", "Hammer VLSI flow (installed editable into the Pixi environment)",
+       recursive=False, presets=_ALL, needed_by=("pixi",), priority=0),
 
     # --- Toolchain sources: follow step 3. ---
     _c("toolchains/riscv-tools/riscv-isa-sim", "toolchain", "Spike ISA simulator", priority=2),

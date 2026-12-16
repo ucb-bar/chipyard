@@ -205,6 +205,7 @@ submodule_name="top-level submodules"
             tools/dsptools \
             tools/rocket-dsp-utils \
             tools/circt \
+            vlsi/hammer \
             vlsi/hammer-mentor-plugins
         do
             "$1" "${name%/}"
@@ -222,7 +223,7 @@ submodule_name="top-level submodules"
         # Fetch all selected top-level modules together. Keep this batch
         # non-recursive; nested dependencies are initialized as before below.
         for name in generators/rocket-chip sims/firesim tools/rocket-dsp-utils \
-            tools/dsptools software/firemarshal
+            tools/dsptools software/firemarshal vlsi/hammer
         do
             _unskip "$name"
         done

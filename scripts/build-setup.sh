@@ -207,6 +207,13 @@ if run_step "1"; then
 
     python3 "$CYDIR/scripts/pixi-sysroot.py" "$PIXI_MANIFEST"
     exit_if_last_command_failed
+    # The environment installs Hammer editable from this submodule (pixi.toml),
+    # so it is cloned first; its nested submodule is private and not needed.
+    if [ ! -f "$CYDIR/vlsi/hammer/pyproject.toml" ] && \
+        git -C "$CYDIR" config -f .gitmodules --get submodule.vlsi/hammer.path >/dev/null; then
+        git -C "$CYDIR" submodule update --init vlsi/hammer
+        exit_if_last_command_failed
+    fi
     echo "Checking Pixi lockfile..."
     if ! run_pixi lock --manifest-path "$PIXI_MANIFEST" --check; then
         echo "Resolving Pixi dependencies..."

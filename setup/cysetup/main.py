@@ -36,8 +36,8 @@ parallel, and each piece builds as soon as what it needs is on disk.
 Setup configuration, highest priority first
   {cfgmod.PRIORITY}
 Repo and home both use {cfgmod.FILENAME}. Setup opens the form on a
-terminal even with a saved file. After success, save to the checkout
-or edit the destination. Without a terminal, use the first file found
+terminal even with a saved file. Before setup starts, choose whether
+and where to save. Without a terminal, use the first file found
 or the full preset. Steps:
 {steps}
 
@@ -110,25 +110,10 @@ def choose_config(args, comps, cydir):
     show = args.configure or (interactive() and not (args.no_prompt or args.dry_run or args.preset))
     if show:
         from . import tui
-        if not tui.pick(cfg, comps, cydir):
+        if not tui.pick(cfg, comps, cydir, dry_run=args.dry_run):
             sys.exit("Setup cancelled.")
         source = f"form based on {source}"
     return cfg, source, show
-
-
-def save_after_run(cfg, comps, cydir, prompted):
-    path = cfgmod.config_path(cydir)
-    if prompted:
-        from . import tui
-        path = tui.save_destination(path)
-        if not path:
-            print("Setup configuration left unchanged.")
-            return
-    elif os.path.lexists(path):
-        # An unattended invocation must not replace a user's saved choices.
-        return
-    cfgmod.save(cfg, comps, path)
-    print(cfgmod.saved_message(cydir, path))
 
 
 def describe(sel, comps) -> List[str]:
@@ -244,7 +229,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Logs: {os.path.relpath(logdir, cydir)}/ (steps in setup/logs/latest/steps/)")
         try:
             plan.save_sbt_generators()
-            save_after_run(form, comps, cydir, prompted)
+            # Unattended runs only seed a missing config after a successful build.
+            path = cfgmod.config_path(cydir)
+            if not prompted and not os.path.lexists(path):
+                cfgmod.save(form, comps, path)
+                print(cfgmod.saved_message(cydir, path))
         except OSError as e:
             print(f"Could not save setup choices: {e}. Run config in {logdir}/config.ini", file=sys.stderr)
             return 1

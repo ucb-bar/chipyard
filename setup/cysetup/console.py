@@ -1,7 +1,7 @@
 """Interleaved, prefixed task output with a pinned status footer.
 
 Every line a task prints scrolls past as `name | text`, with each task's name
-in its own color, at the same verbosity as the old serial setup. On a
+in its setup step's color, at the same verbosity as the old serial setup. On a
 terminal, the bottom rows are reserved (via a scroll region) for a footer
 listing the running tasks, how long each has run and its latest status. When
 stdout is not a terminal (CI, `| tee`), output is plain prefixed lines with a
@@ -21,11 +21,10 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .step_logs import STEP_FILES, task_step
+from .step_logs import STEP_COLORS, STEP_FILES, task_step
 
 _CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Za-z0-9]|\x1b[=>]|\x1b\][^\x07]*\x07")
 _SGR = re.compile(r"\x1b\[[0-9;]*m")
-_PALETTE = [39, 214, 77, 170, 45, 208, 141, 118, 203, 81, 220, 99, 156, 211, 75, 179]
 
 
 def clean_line(raw: str, keep_color: bool) -> str:
@@ -64,7 +63,6 @@ class Console:
         self.lock = threading.RLock()
         self.files: Dict[str, object] = {}
         self.step_files = {}
-        self.colors: Dict[str, int] = {}
         self.name_width = name_width
         # name -> (start time, status text)
         self.running: Dict[str, Tuple[float, str]] = {}
@@ -136,10 +134,9 @@ class Console:
             f = self.files[task] = open(self.log_path(task), "a", buffering=1)
         return f
 
-    def _color(self, task: str) -> int:
-        if task not in self.colors:
-            self.colors[task] = _PALETTE[len(self.colors) % len(_PALETTE)]
-        return self.colors[task]
+    @staticmethod
+    def _color(task: str) -> int:
+        return STEP_COLORS.get(task_step(task), 250)  # neutral for setup messages
 
     def task_started(self, task: str) -> None:
         with self.lock:

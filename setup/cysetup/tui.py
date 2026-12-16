@@ -7,39 +7,48 @@ from __future__ import annotations
 
 import curses
 import os
+import sys
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
+from . import config
 from .components import BUILD, CLONE, GROUPS, OFF, PRESETS, STEPS, Component
 from .config import AUTO, FILENAME, PRIORITY, SIZES, SetupConfig, resolve
 from .resources import auto_sizes
+from .step_logs import STEP_COLORS
 
 MARK = {OFF: "[ ]", CLONE: "[x]", BUILD: "[x]"}
 HELP = "↑/↓ move  space toggle  ←/→ edit  enter group  a all  p preset  s start  q quit"
 
+# CSI u and xterm modifyOtherKeys encode Shift, Ctrl, Super and Meta as
+# 2, 5, 9 and 33. Terminals may report macOS Command as Super or Meta.
+_START_KEYS = {seq for mod in (2, 5, 9, 33) for seq in (f"13;{mod}u", f"27;{mod};13~")}
 
-def save_destination(default: str) -> Optional[str]:
-    """Keep the run summary visible while editing a prefilled destination."""
+
+def _setup_key(scr) -> int:
+    """Let curses decode normal keys, then handle extended keyboard sequences."""
+    ch = scr.getch()
+    if ch != 27:
+        return ch
+    scr.timeout(60)
     try:
-        if input("Save setup choices for future runs? [Y/n] ").strip().lower() not in ("", "y", "yes"):
-            return None
-        try:
-            import readline
-        except ImportError:
-            value = input(f"Save to [{default}]: ").strip()
-        else:
-            readline.set_startup_hook(lambda: readline.insert_text(default))
-            try:
-                value = input("Save to (Enter accepts, Ctrl-U clears): ").strip()
-            finally:
-                readline.set_startup_hook()
-        path = os.path.abspath(os.path.expanduser(value or default))
-        if path != default and os.path.exists(path):
-            if input(f"Replace {path}? [y/N] ").strip().lower() not in ("y", "yes"):
-                return None
-        return path
-    except (EOFError, KeyboardInterrupt):
-        return None
+        if scr.getch() != ord("["):
+            return -1
+        seq = ""
+        for _ in range(24):
+            ch = scr.getch()
+            if not 0 <= ch < 128:
+                return -1
+            seq += chr(ch)
+            if 0x40 <= ch <= 0x7e:  # final byte of a CSI sequence
+                if seq in _START_KEYS:
+                    return ord("s")
+                if seq == "99;5u":  # Ctrl+C under the extended keyboard protocol
+                    return ord("q")
+                break
+        return -1
+    finally:
+        scr.timeout(-1)
 
 
 @dataclass
@@ -63,6 +72,8 @@ class Picker:
         self.cur = 0
         self.top = 0
         self.result: Optional[bool] = None
+        self.saved_path: Optional[str] = None
+        self.step_pairs = {}
         self.sizes = auto_sizes(dict(os.environ))  # what "auto" means on this machine
 
     # --- model -----------------------------------------------------------
@@ -109,9 +120,23 @@ class Picker:
         for i, fg in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_CYAN,
                                 curses.COLOR_MAGENTA, curses.COLOR_RED), start=1):
             curses.init_pair(i, fg, -1)
-        while self.result is None:
-            self.draw(scr)
-            self.key(scr.getch())
+        if curses.COLORS >= 256 and curses.COLOR_PAIRS > 5 + len(STEP_COLORS):
+            for pair, (step, fg) in enumerate(STEP_COLORS.items(), start=6):
+                curses.init_pair(pair, fg, -1)
+                self.step_pairs[step] = pair
+        # Ask compatible terminals to distinguish modified Enter from Enter.
+        # Leave the embedded cy --config editor's text input mode unchanged.
+        if not self.save_only:
+            sys.stdout.write("\x1b[>1u")
+            sys.stdout.flush()
+        try:
+            while self.result is None:
+                self.draw(scr)
+                self.key(scr.getch() if self.save_only else _setup_key(scr))
+        finally:
+            if not self.save_only:
+                sys.stdout.write("\x1b[<u")
+                sys.stdout.flush()
 
     def describe(self, r: Row, sel) -> str:
         if r.kind == "setting":
@@ -137,7 +162,7 @@ class Picker:
         if self.save_only:
             return ("Save for future ./build-setup.sh runs. Nothing runs now, and this checkout is not "
                     "changed until you run setup again.")
-        return "Start setup with this configuration (you can save it for next time afterwards)."
+        return "Choose whether to save these settings before starting setup."
 
     def line_for(self, r: Row, sel):
         cfg = self.cfg
@@ -165,7 +190,7 @@ class Picker:
             num = next(n for k, n, _ in STEPS if k == r.key)
             desc = next(d for k, _, d in STEPS if k == r.key)
             on = sel.steps[r.key]
-            return f"    {'[x]' if on else '[ ]'} {num:>2}. {desc}", 1 if on else 0
+            return f"    {'[x]' if on else '[ ]'} {num:>2}. {desc}", self.step_pairs.get(r.key, 1) if on else 0
         if r.kind == "comp":
             c = self.comps[r.key]
             st = sel.states[c.path]
@@ -196,7 +221,7 @@ class Picker:
                     pass
 
         title = self.title or (" Chipyard setup: saved configuration (used by future ./build-setup.sh runs) "
-                               if self.save_only else " Chipyard setup ")
+                               if self.save_only else " Chipyard setup    Shift+Enter, Ctrl+Enter or Cmd+Enter to start ")
         put(0, 0, title.ljust(w - 1), curses.A_REVERSE | curses.A_BOLD)
         source = f"Loaded {self.cfg.source}" if self.cfg.source else f"No file loaded · {self.cfg.preset} preset"
         put(1, 0, f" {source}", curses.color_pair(3))
@@ -273,8 +298,77 @@ class Picker:
                 self.cycle(c, back)
 
 
-def pick(cfg: SetupConfig, comps: Dict[str, Component], cydir: str, save_only: bool = False) -> bool:
-    """Edit cfg in place. Returns False if the user quit."""
-    picker = Picker(cfg, comps, cydir, save_only)
-    curses.wrapper(picker.run)
-    return bool(picker.result)
+def confirm_start(scr, picker: Picker) -> bool:
+    """Ask inside curses, after restoring normal keyboard mode for path editing."""
+    default = config.config_path(picker.cydir)
+    path = default
+    error = ""
+    replace = False
+    while True:
+        h, w = scr.getmaxyx()
+        question = "Replace the existing file? [y/N]" if replace else "Save setup choices for future runs? [Y/n]"
+        keys = "y replace and start   n back" if replace else "Enter/y save and start   n run once   e edit path   Esc back"
+        shown = path if len(path) <= w - 3 else "…" + path[-max(1, w - 4):]
+        for i, (text, attr) in enumerate(((error, curses.color_pair(5)),
+                                          (question, curses.A_BOLD),
+                                          (shown, curses.color_pair(3)),
+                                          (keys, curses.A_DIM))):
+            try:
+                scr.addnstr(h - 4 + i, 0, (" " + text).ljust(w - 1), w - 1, attr)
+            except curses.error:
+                pass
+        scr.refresh()
+        ch = scr.getch()
+        if ch == curses.KEY_RESIZE:
+            picker.draw(scr)
+            continue
+        if replace:
+            replace = False
+            if ch not in (ord("y"), ord("Y")):
+                continue
+        elif ch in (27, ord("q")):
+            return False
+        elif ch in (ord("n"), ord("N")):
+            return True
+        elif ch in (ord("e"), ord("E")):
+            from cy.cytool.tui import edit_line
+            try:
+                hint = " Enter accept path   Ctrl-U clear   Esc cancel edit"
+                scr.addnstr(h - 1, 0, hint.ljust(w - 1), w - 1, curses.A_DIM)
+            except curses.error:
+                pass
+            value = edit_line(scr, "Save to", path)
+            if value is not None:
+                path = config.config_path(picker.cydir, value or default)
+                error = ""
+            continue
+        elif ch not in (10, 13, curses.KEY_ENTER, ord("y"), ord("Y")):
+            continue
+        elif path != default and os.path.lexists(path):
+            replace = True
+            continue
+        try:
+            config.save(picker.cfg, picker.comps, path)
+        except OSError as exc:
+            error = f"Could not save ({exc.strerror or exc}). Edit the path or run once."
+            continue
+        picker.saved_path = path
+        return True
+
+
+def pick(cfg: SetupConfig, comps: Dict[str, Component], cydir: str, *, dry_run: bool = False) -> bool:
+    """Edit and optionally save the form before leaving the terminal UI."""
+    picker = Picker(cfg, comps, cydir)
+
+    def run(scr):
+        while True:
+            picker.run(scr)
+            if not picker.result or dry_run or confirm_start(scr, picker):
+                return picker.result
+            picker.result = None
+
+    os.environ.setdefault("ESCDELAY", "25")
+    accepted = curses.wrapper(run)
+    if picker.saved_path:
+        print(config.saved_message(cydir, picker.saved_path))
+    return bool(accepted)

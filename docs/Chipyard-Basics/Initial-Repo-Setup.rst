@@ -130,8 +130,10 @@ After sourcing, add packages from any directory with:
     pixi add htop
     pixi add --pypi rich
 
-Packages added without ``--feature`` enter the shared default feature, inherited by all
-Chipyard environments. The shell helper installs and refreshes the active environment,
+Packages added without ``--feature`` go to the ``user`` feature at the end of
+``pixi-reqs/pixi.toml``, below the "your additional packages" banner, and every Chipyard
+environment includes them. ``pixi remove NAME`` removes them from there. You can also edit that section by
+hand and run ``pixi install``. Leave the rest of the file as it is. The shell helper installs and refreshes the active environment,
 including ``lean``, and reports installation failures. Use ``--no-install`` to defer installation
 or an explicit ``--manifest-path`` when working on a different Pixi workspace.
 FireSim library setup uses the same complete ``default`` environment and its added packages.

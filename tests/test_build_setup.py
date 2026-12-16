@@ -1,5 +1,7 @@
 """Offline regression tests for build-setup and cy --config."""
 import os
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "setup"))
 sys.path.insert(0, str(ROOT / "setup/cy"))
 
-from cysetup import config, main, plan, step_logs, tui
+from cysetup import config, console, main, plan, step_logs, tui
 from cysetup.components import Component, STEPS
 from cytool import jobs, repo
 
@@ -47,39 +49,67 @@ class SetupTests(unittest.TestCase):
         os.environ[config.ENV_VAR] = "missing.ini"
         self.assertEqual(jobs.setting(), (3, str(self.local)))
 
-    def test_form_overrides_home_and_saves_locally(self):
+    def run_form(self, keys, edit=None, path_keys="", flags=()):
+        screen = Mock()
+        screen.getmaxyx.return_value = (24, 100)
+        screen.getch.side_effect = map(ord, keys)
+        screen.get_wch.side_effect = iter(path_keys)
+
+        def start(picker, scr):
+            if edit:
+                edit(picker.cfg)
+            picker.result = True
+
+        with patch.object(main, "interactive", return_value=True), patch.object(tui.Picker, "run", start), \
+                patch.object(tui.curses, "wrapper", lambda run: run(screen)), \
+                patch.object(tui.curses, "color_pair", return_value=0), patch.object(tui.curses, "curs_set"):
+            comps = {"toolchains/example": Component("toolchains/example", group="toolchain")}
+            return main.choose_config(main.parse(list(flags)), comps, self.root)
+
+    def test_form_overrides_home_and_saves_before_build(self):
         original = "[setup]\npreset = minimal\nmake_jobs = 2\n"
         self.home.write_text(original)
-        comps = {"toolchains/example": Component("toolchains/example", group="toolchain")}
-        def edit(cfg, components, root):
+
+        def edit(cfg):
             self.assertEqual(cfg.source, str(self.home))
             cfg.make_jobs = 4
             cfg.choices["toolchains/example"] = "clone"
-            return True
-        with patch.object(main, "interactive", return_value=True), patch.object(tui, "pick", side_effect=edit):
-            cfg, _, prompted = main.choose_config(main.parse([]), comps, self.root)
-        self.assertFalse(self.local.exists())
-        with patch("builtins.input", side_effect=["y", ""]):
-            main.save_after_run(cfg, comps, self.root, prompted)
+
+        cfg, _, prompted = self.run_form("\n", edit)
+        self.assertTrue(prompted)
         self.assertEqual(self.home.read_text(), original)
         saved = config.load(str(self.local))
         self.assertEqual(saved.make_jobs, 4)
         self.assertEqual(saved.choices["toolchains/example"], "clone")
-        with patch.object(main, "interactive", return_value=True), patch.object(tui, "pick", return_value=True) as pick:
-            cfg, _, _ = main.choose_config(main.parse([]), comps, self.root)
-            self.assertEqual(cfg.source, str(self.local))
-            self.assertEqual(pick.call_count, 1)
-            for flags in (["-n"], ["--no-prompt"], ["--dry-run"], ["--preset", "minimal"]):
-                self.assertFalse(main.choose_config(main.parse(flags), comps, self.root)[2])
-            self.assertEqual(pick.call_count, 1)
-        cfg.make_jobs = 6
-        with patch("builtins.input", return_value="n"):
-            main.save_after_run(cfg, comps, self.root, True)
-        other = self.root / "custom.ini"
-        with patch("builtins.input", side_effect=["y", str(other)]):
-            main.save_after_run(cfg, comps, self.root, True)
-        self.assertEqual(config.load(str(other)).make_jobs, 6)
+        cfg, _, _ = self.run_form("n", lambda cfg: setattr(cfg, "make_jobs", 6))
+        self.assertEqual(cfg.source, str(self.local))
+        self.assertEqual(cfg.make_jobs, 6)
         self.assertEqual(config.load(str(self.local)).make_jobs, 4)
+        with patch.object(main, "interactive", return_value=True), patch.object(tui, "pick") as pick:
+            for flags in (["-n"], ["--no-prompt"], ["--dry-run"], ["--preset", "minimal"]):
+                self.assertFalse(main.choose_config(main.parse(flags), {}, self.root)[2])
+            pick.assert_not_called()
+
+    def test_form_edit_destination_and_cancel_overwrite(self):
+        other = self.root / "custom.ini"
+        path_keys = "\x15custom.ini\n"
+        self.run_form("ey", path_keys=path_keys)
+        self.assertEqual(config.load(str(other)).preset, "full")
+        other.write_text("[setup]\npreset = minimal\n")
+        self.run_form("eynn", path_keys=path_keys)
+        self.assertEqual(config.load(str(other)).preset, "minimal")
+        self.run_form("eyy", path_keys=path_keys)
+        self.assertEqual(config.load(str(other)).preset, "full")
+        self.assertFalse(self.local.exists())
+
+    def test_form_back_dry_run_and_save_error(self):
+        self.run_form("", flags=["--configure", "--dry-run"])
+        self.run_form("\x1bn")
+        self.assertFalse(self.local.exists())
+        with patch.object(config, "save", side_effect=PermissionError("read only")) as save:
+            self.run_form("yn")
+            save.assert_called_once()
+        self.assertFalse(self.local.exists())
 
     def make_checkout(self):
         self.command("git", "init", "-q")
@@ -171,6 +201,48 @@ class SetupTests(unittest.TestCase):
                            ("toolchain:pk", "toolchain"), ("sbt", "precompile"),
                            ("firesim:platforms", "firesim"), ("firesim-precompile", "firesim-precompile")):
             self.assertEqual(step_logs.task_step(name), step)
+
+    def test_modified_enter_starts_without_changing_current_row(self):
+        for seq in ("\x1b[13;2u", "\x1b[13;5u", "\x1b[13;9u", "\x1b[13;33u",
+                    "\x1b[27;2;13~", "\x1b[27;5;13~", "s"):
+            with self.subTest(seq=seq):
+                picker = tui.Picker(config.SetupConfig(), {}, str(self.root))
+                screen = Mock()
+                screen.getch.side_effect = map(ord, seq)
+                picker.key(tui._setup_key(screen))
+                self.assertTrue(picker.result)
+                self.assertEqual(picker.cfg.preset, "full")
+        picker = tui.Picker(config.SetupConfig(), {}, str(self.root))
+        picker.key(tui._setup_key(Mock(getch=Mock(return_value=13))))
+        self.assertIsNone(picker.result)
+        self.assertEqual(picker.cfg.preset, "minimal")
+
+    def test_step_colors_match_form_output_and_footer(self):
+        colors = step_logs.STEP_COLORS
+        self.assertEqual(set(colors), {k for k, _, _ in STEPS})
+        self.assertEqual(len(set(colors.values())), len(STEPS))
+        tasks = {"clone:generators/ara": "submodules", "git-init": "submodules",
+                 "toolchain:spike": "toolchain", "toolchain:pk": "toolchain",
+                 "firesim:sim-src": "firesim", "firesim:platforms": "firesim",
+                 "sbt": "precompile", "marshal-precompile": "marshal-precompile"}
+        combined = self.root / "build-setup.log"
+        for order in (list(tasks), list(reversed(tasks))):
+            logger = console.Console(str(self.root / "logs"), str(combined), tty=True)
+            try:
+                for task in order:
+                    label = f"\x1b[38;5;{colors[tasks[task]]}m{console.display_name(task, 24)}"
+                    with redirect_stdout(StringIO()) as output:
+                        logger.emit(task, "progress")
+                    self.assertIn(label, output.getvalue())
+                    with redirect_stdout(StringIO()) as footer:
+                        logger.footer_h = 3
+                        logger.task_started(task)
+                        logger.task_finished(task, "done", 1)
+                        logger.footer_h = 0
+                    self.assertGreaterEqual(footer.getvalue().count(label), 2)
+            finally:
+                logger.stop()
+            self.assertNotIn("\x1b", combined.read_text())
 
     def test_partial_setup_keeps_gitlinks(self):
         self.make_checkout()

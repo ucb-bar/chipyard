@@ -95,12 +95,15 @@ def build(plan: Plan) -> List[Task]:
     cy = p.cydir
     pixi = "pixi" if p.step("pixi") else None
 
-    # ---- pixi --------------------------------------------------------------
-    if pixi:
-        p.add("pixi", lambda ctx: run_pixi(ctx, p), priority=0, pool="net")
-
     # ---- submodules ----------------------------------------------------------
     clone_paths = sorted((x for x in p.sel.cloned()), key=lambda x: (p.comps[x].priority, x))
+
+    # ---- pixi --------------------------------------------------------------
+    # Waits for the submodules the environment installs from (vlsi/hammer).
+    if pixi:
+        p.add("pixi", lambda ctx: run_pixi(ctx, p), priority=0, pool="net",
+              deps=p.clone_deps(pixi_sources(p)))
+
     if p.step("submodules"):
         p.add("git-init", lambda ctx: git_init(ctx, p, clone_paths), priority=0)
         for path in clone_paths:
@@ -176,12 +179,22 @@ def write_env_block(ctx: TaskCtx, cy: str, key: str, text: str) -> None:
            echo=False)
 
 
+def pixi_sources(p: Plan) -> List[str]:
+    """Submodules the Pixi environment installs from (path dependencies in pixi.toml)."""
+    return [path for path, c in p.comps.items() if "pixi" in c.needed_by]
+
+
 def run_pixi(ctx: TaskCtx, p: Plan) -> None:
     import shutil
     import subprocess
     cy = p.cydir
     if not shutil.which("pixi", path=ctx.env.get("PATH")):
         raise TaskError("Pixi >=0.82.1 is required; install Pixi (scripts/install-pixi.sh) or run pixi self-update")
+    for path in pixi_sources(p):
+        if not p.clone_task(path) and not os.path.exists(os.path.join(cy, path, "pyproject.toml")):
+            # Submodule step skipped this run, but the environment cannot be built without it.
+            ctx.log(f"cloning {path}: the Pixi environment installs from it")
+            clone(ctx, p, p.comps[path], init=True)
     manifest = os.path.join(cy, "pixi-reqs/pixi.toml")
     env = dict(ctx.env)
     env["PIXI_CACHE_DIR"] = env.get("PIXI_CACHE_DIR") or env.get("RATTLER_CACHE_DIR") or os.path.join(

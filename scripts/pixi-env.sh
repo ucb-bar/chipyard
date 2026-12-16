@@ -55,7 +55,7 @@ chipyard_activate() {
 }
 
 _chipyard_pixi() {
-    local _cy_cmd=${1-} _cy_arg _cy_manifest= _cy_no_install=false _cy_explicit_env=false
+    local _cy_cmd=${1-} _cy_arg _cy_manifest= _cy_no_install=false _cy_explicit_env=false _cy_feature=false
     local _cy_env=${PIXI_ENVIRONMENT_NAME:-default}
     local -a _cy_options
     case $_cy_cmd in
@@ -67,12 +67,13 @@ _chipyard_pixi() {
             return $? ;;
     esac
     # Respect explicit workspaces and no-install flags. Ordinary additions go to
-    # the shared default feature, inherited by default/full/lean and FireSim.
+    # the "user" feature (the end of pixi-reqs/pixi.toml), part of every environment.
     for _cy_arg in "$@"; do
         case $_cy_arg in
             -m|--manifest-path|--manifest-path=*|-m?*|-w|--workspace|--workspace=*) _cy_manifest=yes ;;
             -s|--script|--script=*|-s?*) _cy_manifest=yes ;;
             -e|--environment|--environment=*|-e?*|-a|--all) _cy_explicit_env=true ;;
+            -f|--feature|--feature=*|-f?*) _cy_feature=true ;;
             --no-install|--no-lockfile-update|--help|-h) _cy_no_install=true ;;
         esac
     done
@@ -84,6 +85,10 @@ _chipyard_pixi() {
         add|a|remove|rm|update|upgrade)
             _cy_options=()
             if [ "$_cy_no_install" = false ]; then _cy_options=(--no-install); fi
+            case $_cy_cmd in
+                add|a|remove|rm)
+                    if [ "$_cy_feature" = false ]; then _cy_options+=(--feature user); fi ;;
+            esac
             command pixi "$@" --manifest-path "$_CY_PIXI_ROOT/pixi-reqs/pixi.toml" "${_cy_options[@]}" || return $?
             if [ "$_cy_no_install" = false ]; then
                 command pixi install --locked --manifest-path "$_CY_PIXI_ROOT/pixi-reqs/pixi.toml" \

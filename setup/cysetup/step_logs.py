@@ -11,6 +11,21 @@ from pathlib import Path
 from .components import STEPS
 
 STEP_FILES = {key: f"{number:02d}-{key}.log" for key, number, _ in STEPS}
+# Stable xterm colors shared by the form, live task labels and status footer.
+# Keep each precompile step visually related to its parent project.
+STEP_COLORS = {
+    "pixi": 78,                 # green
+    "submodules": 39,           # blue
+    "toolchain": 214,           # amber
+    "ctags": 175,               # mauve
+    "precompile": 141,          # violet
+    "firesim": 208,             # orange
+    "firesim-precompile": 222,  # gold
+    "marshal": 44,              # teal
+    "marshal-precompile": 123,  # cyan
+    "circt": 205,               # pink
+    "clean": 149,               # lime
+}
 _TASK_GROUPS = {"git-init": "submodules", "clone": "submodules", "sbt": "precompile"}
 
 

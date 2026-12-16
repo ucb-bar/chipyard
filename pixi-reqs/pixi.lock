@@ -2,7 +2,7 @@ version: 7
 platforms:
 - name: linux-64
   virtual-packages:
-  - __unix=0=0
+  - __unix=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=x86_64
@@ -338,6 +338,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pthread-stubs-0.4-h7cc23a3_1004.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pycairo-1.29.1-py310h4b78231_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pycosat-0.6.6-py310h212bed1_5.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/pydantic-core-2.46.5-py310hbfe5df0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pygobject-3.58.0-py310hcac34d9_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/python-3.10.14-hd12c33a_0_cpython.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/python-librt-0.15.0-py310h83e8816_1.conda
@@ -398,6 +399,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/aiohappyeyeballs-2.7.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/aiosignal-1.4.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/alabaster-0.7.16-pyhd8ed1ab_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/anyio-4.14.2-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/archspec-0.2.6-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/argcomplete-3.7.2-pyhcf101f3_0.conda
@@ -477,7 +479,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/pluggy-1.6.0-pyhf9edf01_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.51-pyha770c72_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pycparser-3.0-pyhcf101f3_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-1.10.22-pyh3cfb1c2_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-2.13.5-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyelftools-0.33-pyh8f84b5b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pygments-2.21.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyjwt-2.13.0-pyhcf101f3_0.conda
@@ -527,6 +529,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/types-requests-2.33.0.20260712-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/types-s3transfer-0.16.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing-extensions-4.16.0-h69aa097_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/typing-inspection-0.4.4-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026c-h151e31d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.6.3-pyhd8ed1ab_0.conda
@@ -541,15 +544,15 @@ environments:
       - conda: https://conda.anaconda.org/ucb-bar/linux-64/qemu-8.2.0-h2c6b54f_0.conda
       - conda: https://conda.anaconda.org/ucb-bar/linux-64/riscv-tools-1.0.10-0_h1234567_g714525f.conda
       - conda: https://conda.anaconda.org/ucb-bar/linux-64/screen-5.0.2-hf3456be_0.conda
-      - pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1d/e4/97b8add92fbec2a9890ad4777272e9a9e4d7a0ceeac42b7e1febe94f0e86/gdspy-1.4.zip
+      - pypi: ../vlsi/hammer
       - pypi: https://files.pythonhosted.org/packages/3e/d0/f301f83ac8dbe53442c5a43f6a39016f94f754d7a9815a875b65e218a307/pynacl-1.6.2-cp38-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/45/86/4736ac618d82a20d87d2f92ae19441ebc7ac9e7a581d7e58bbe79233b24a/asttokens-2.4.1-py2.py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/86/1b/f4d7425dfc6cd0e405b48ee484df6d80fb39e05f25963dbfcc2c511e8341/bcrypt-3.2.2-cp36-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/90/5c/46f6f5a75207ea93e923c79a6acabb611e88409f2452ce2433fba680864a/fab_classic-1.21.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/bd/d9/617e6af809bf3a1d468e0d58c3997b1dc219a9a9202e650d30c2fc85d481/mock-5.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c9/12/4afd6542c43cd20271f0e53bf0211decc10079a76a41e53c0288025a7b85/pylddwrap-1.2.2.tar.gz
-      - pypi: https://files.pythonhosted.org/packages/dd/85/8a7ffd385db1dc84295ef3101559fe7ae0f8fa39942253ca270728642dc5/hammer_vlsi-1.2.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/ce/80/c9934d1945aad00c6aeac0777b213c3dfd581fdecfea042b4adf2ad1db26/sphinxcontrib_mermaid-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/dd/ae/eb28ee3b6768e51cb938abcf521cb678217203f33385a2df54d3f23331c5/sure-2.0.1.tar.gz
       - pypi: https://files.pythonhosted.org/packages/ee/aa/ffc16b7ed17e052e7d2140e66336f829e9383f61f31249c4d181e12fcdea/icontract-2.7.3-py3-none-any.whl
   docs:
@@ -838,6 +841,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pthread-stubs-0.4-hb9d3cd8_1002.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pycairo-1.27.0-py310h25ff670_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pycosat-0.6.6-py310h7c4b9e2_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/pydantic-core-2.46.5-py310hbfe5df0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pygobject-3.48.2-py310h30b043a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/python-3.10.14-hd12c33a_0_cpython.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/python-librt-0.9.0-py310h139afa4_0.conda
@@ -892,6 +896,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/aiohappyeyeballs-2.6.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/aiosignal-1.4.0-pyhd8ed1ab_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/argcomplete-3.6.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/async-timeout-5.0.1-pyhcf101f3_2.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/attrs-26.1.0-pyhcf101f3_0.conda
@@ -959,7 +964,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/pluggy-1.6.0-pyhf9edf01_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.51-pyha770c72_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pycparser-2.22-pyh29332c3_1.conda
-      - conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-1.10.22-pyh3cfb1c2_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-2.13.5-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyelftools-0.32-pyh707e725_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pygments-2.20.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyjwt-2.12.1-pyhcf101f3_0.conda
@@ -996,6 +1001,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/types-s3transfer-0.16.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/types-urllib3-1.26.25.14-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing-extensions-4.15.0-h396c80c_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/typing-inspection-0.4.4-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.15.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2025c-hc9c84f9_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-1.26.20-pyhd8ed1ab_0.conda
@@ -1005,15 +1011,15 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.47.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xmltodict-1.0.4-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/ucb-bar/linux-64/qemu-8.2.0-h2c6b54f_0.conda
-      - pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1d/e4/97b8add92fbec2a9890ad4777272e9a9e4d7a0ceeac42b7e1febe94f0e86/gdspy-1.4.zip
+      - pypi: ../vlsi/hammer
       - pypi: https://files.pythonhosted.org/packages/3e/d0/f301f83ac8dbe53442c5a43f6a39016f94f754d7a9815a875b65e218a307/pynacl-1.6.2-cp38-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/45/86/4736ac618d82a20d87d2f92ae19441ebc7ac9e7a581d7e58bbe79233b24a/asttokens-2.4.1-py2.py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/86/1b/f4d7425dfc6cd0e405b48ee484df6d80fb39e05f25963dbfcc2c511e8341/bcrypt-3.2.2-cp36-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/90/5c/46f6f5a75207ea93e923c79a6acabb611e88409f2452ce2433fba680864a/fab_classic-1.21.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/bd/d9/617e6af809bf3a1d468e0d58c3997b1dc219a9a9202e650d30c2fc85d481/mock-5.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c9/12/4afd6542c43cd20271f0e53bf0211decc10079a76a41e53c0288025a7b85/pylddwrap-1.2.2.tar.gz
-      - pypi: https://files.pythonhosted.org/packages/dd/85/8a7ffd385db1dc84295ef3101559fe7ae0f8fa39942253ca270728642dc5/hammer_vlsi-1.2.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/ce/80/c9934d1945aad00c6aeac0777b213c3dfd581fdecfea042b4adf2ad1db26/sphinxcontrib_mermaid-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/dd/ae/eb28ee3b6768e51cb938abcf521cb678217203f33385a2df54d3f23331c5/sure-2.0.1.tar.gz
       - pypi: https://files.pythonhosted.org/packages/ee/aa/ffc16b7ed17e052e7d2140e66336f829e9383f61f31249c4d181e12fcdea/icontract-2.7.3-py3-none-any.whl
   full:
@@ -1223,6 +1229,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pthread-stubs-0.4-hb9d3cd8_1002.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pycairo-1.27.0-py310h25ff670_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pycosat-0.6.6-py310h7c4b9e2_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/pydantic-core-2.46.5-py310hbfe5df0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pygobject-3.48.2-py310h30b043a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/python-3.10.14-hd12c33a_0_cpython.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/python-librt-0.9.0-py310h139afa4_0.conda
@@ -1280,6 +1287,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/aiohappyeyeballs-2.6.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/aiosignal-1.4.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/alabaster-0.7.16-pyhd8ed1ab_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/anyio-4.13.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/argcomplete-3.6.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/async-timeout-5.0.1-pyhcf101f3_2.conda
@@ -1352,7 +1360,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/pluggy-1.6.0-pyhf9edf01_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.51-pyha770c72_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pycparser-2.22-pyh29332c3_1.conda
-      - conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-1.10.22-pyh3cfb1c2_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-2.13.5-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyelftools-0.32-pyh707e725_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pygments-2.20.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyjwt-2.12.1-pyhcf101f3_0.conda
@@ -1401,6 +1409,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/types-s3transfer-0.16.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/types-urllib3-1.26.25.14-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing-extensions-4.15.0-h396c80c_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/typing-inspection-0.4.4-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.15.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2025c-hc9c84f9_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-1.26.20-pyhd8ed1ab_0.conda
@@ -1413,15 +1422,15 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.1-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/ucb-bar/linux-64/qemu-8.2.0-h2c6b54f_0.conda
       - conda: https://conda.anaconda.org/ucb-bar/linux-64/riscv-tools-1.0.10-0_h1234567_g714525f.conda
-      - pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1d/e4/97b8add92fbec2a9890ad4777272e9a9e4d7a0ceeac42b7e1febe94f0e86/gdspy-1.4.zip
+      - pypi: ../vlsi/hammer
       - pypi: https://files.pythonhosted.org/packages/3e/d0/f301f83ac8dbe53442c5a43f6a39016f94f754d7a9815a875b65e218a307/pynacl-1.6.2-cp38-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/45/86/4736ac618d82a20d87d2f92ae19441ebc7ac9e7a581d7e58bbe79233b24a/asttokens-2.4.1-py2.py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/86/1b/f4d7425dfc6cd0e405b48ee484df6d80fb39e05f25963dbfcc2c511e8341/bcrypt-3.2.2-cp36-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/90/5c/46f6f5a75207ea93e923c79a6acabb611e88409f2452ce2433fba680864a/fab_classic-1.21.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/bd/d9/617e6af809bf3a1d468e0d58c3997b1dc219a9a9202e650d30c2fc85d481/mock-5.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c9/12/4afd6542c43cd20271f0e53bf0211decc10079a76a41e53c0288025a7b85/pylddwrap-1.2.2.tar.gz
-      - pypi: https://files.pythonhosted.org/packages/dd/85/8a7ffd385db1dc84295ef3101559fe7ae0f8fa39942253ca270728642dc5/hammer_vlsi-1.2.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/ce/80/c9934d1945aad00c6aeac0777b213c3dfd581fdecfea042b4adf2ad1db26/sphinxcontrib_mermaid-0.8.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/dd/ae/eb28ee3b6768e51cb938abcf521cb678217203f33385a2df54d3f23331c5/sure-2.0.1.tar.gz
       - pypi: https://files.pythonhosted.org/packages/ee/aa/ffc16b7ed17e052e7d2140e66336f829e9383f61f31249c4d181e12fcdea/icontract-2.7.3-py3-none-any.whl
   lean:
@@ -1678,7 +1687,7 @@ packages:
   license: MIT AND Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/aiohttp?source=project-defined-mapping
+  - pkg:pypi/aiohttp?source=hash-mapping
   size: 902468
   timestamp: 1774999694212
 - conda: https://conda.anaconda.org/conda-forge/linux-64/aiohttp-3.14.3-py310h31b6992_0.conda
@@ -1701,7 +1710,7 @@ packages:
   license: MIT AND Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/aiohttp?source=project-defined-mapping
+  - pkg:pypi/aiohttp?source=hash-mapping
   run_exports: {}
   size: 953676
   timestamp: 1784901239328
@@ -1745,7 +1754,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ast-serialize?source=project-defined-mapping
+  - pkg:pypi/ast-serialize?source=hash-mapping
   run_exports: {}
   size: 1116917
   timestamp: 1788228282764
@@ -2171,7 +2180,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/awscli?source=project-defined-mapping
+  - pkg:pypi/awscli?source=hash-mapping
   size: 14706279
   timestamp: 1776391081426
 - conda: https://conda.anaconda.org/conda-forge/linux-64/awscli-2.36.35-py310hd3bfc61_0.conda
@@ -2194,7 +2203,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/awscli?source=project-defined-mapping
+  - pkg:pypi/awscli?source=hash-mapping
   run_exports: {}
   size: 15491407
   timestamp: 1788422409829
@@ -2219,7 +2228,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/awscrt?source=project-defined-mapping
+  - pkg:pypi/awscrt?source=hash-mapping
   size: 243641
   timestamp: 1771591686075
 - conda: https://conda.anaconda.org/conda-forge/linux-64/awscrt-0.36.2-py310h01eb2e4_0.conda
@@ -2243,7 +2252,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/awscrt?source=project-defined-mapping
+  - pkg:pypi/awscrt?source=hash-mapping
   run_exports: {}
   size: 261330
   timestamp: 1786602530803
@@ -2258,7 +2267,7 @@ packages:
   - python_abi 3.10.* *_cp310
   license: BSD-3-Clause AND MIT AND EPL-2.0
   purls:
-  - pkg:pypi/backports-zstd?source=project-defined-mapping
+  - pkg:pypi/backports-zstd?source=hash-mapping
   run_exports: {}
   size: 193635
   timestamp: 1786861406844
@@ -2407,7 +2416,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/brotli?source=project-defined-mapping
+  - pkg:pypi/brotli?source=hash-mapping
   run_exports: {}
   size: 366966
   timestamp: 1786623007647
@@ -2425,7 +2434,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/brotli?source=project-defined-mapping
+  - pkg:pypi/brotli?source=hash-mapping
   size: 367099
   timestamp: 1764017439384
 - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
@@ -2540,7 +2549,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/cffi?source=project-defined-mapping
+  - pkg:pypi/cffi?source=hash-mapping
   run_exports: {}
   size: 249739
   timestamp: 1786775105384
@@ -2557,7 +2566,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/charset-normalizer?source=project-defined-mapping
+  - pkg:pypi/charset-normalizer?source=compressed-mapping
   run_exports: {}
   size: 217200
   timestamp: 1790766086110
@@ -2708,7 +2717,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/conda?source=project-defined-mapping
+  - pkg:pypi/conda?source=hash-mapping
   size: 995826
   timestamp: 1667595042604
 - conda: https://conda.anaconda.org/conda-forge/linux-64/conda-23.9.0-py310hff52083_2.conda
@@ -2738,7 +2747,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/conda?source=project-defined-mapping
+  - pkg:pypi/conda?source=hash-mapping
   run_exports: {}
   size: 968694
   timestamp: 1698450956646
@@ -2776,7 +2785,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/contourpy?source=project-defined-mapping
+  - pkg:pypi/contourpy?source=hash-mapping
   run_exports: {}
   size: 261280
   timestamp: 1744743236964
@@ -2814,7 +2823,7 @@ packages:
   license: Apache-2.0 AND BSD-3-Clause AND PSF-2.0 AND MIT
   license_family: BSD
   purls:
-  - pkg:pypi/cryptography?source=project-defined-mapping
+  - pkg:pypi/cryptography?source=hash-mapping
   run_exports: {}
   size: 1507114
   timestamp: 1681508937302
@@ -2855,7 +2864,7 @@ packages:
   - python_abi 3.10.* *_cp310
   license: LicenseRef-Public-Domain-Dedictation and BSD-2-Clause and LicenseRef-PSF-2.1.1 and GPL-3.0-or-later
   purls:
-  - pkg:pypi/docutils?source=project-defined-mapping
+  - pkg:pypi/docutils?source=hash-mapping
   run_exports: {}
   size: 780295
   timestamp: 1666755001794
@@ -3053,7 +3062,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/fonttools?source=project-defined-mapping
+  - pkg:pypi/fonttools?source=hash-mapping
   size: 2448923
   timestamp: 1776708244526
 - conda: https://conda.anaconda.org/conda-forge/linux-64/fonttools-4.63.0-py310h3406613_0.conda
@@ -3070,7 +3079,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/fonttools?source=project-defined-mapping
+  - pkg:pypi/fonttools?source=hash-mapping
   run_exports: {}
   size: 2454762
   timestamp: 1778770500028
@@ -3113,7 +3122,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/frozenlist?source=project-defined-mapping
+  - pkg:pypi/frozenlist?source=hash-mapping
   size: 54180
   timestamp: 1752167428701
 - conda: https://conda.anaconda.org/conda-forge/linux-64/frozenlist-1.8.0-py310h9548a50_0.conda
@@ -3128,7 +3137,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/frozenlist?source=project-defined-mapping
+  - pkg:pypi/frozenlist?source=hash-mapping
   run_exports: {}
   size: 53572
   timestamp: 1779999886709
@@ -3625,7 +3634,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/kiwisolver?source=project-defined-mapping
+  - pkg:pypi/kiwisolver?source=hash-mapping
   size: 77809
   timestamp: 1773067043838
 - conda: https://conda.anaconda.org/conda-forge/linux-64/kiwisolver-1.5.1-py310he417ec5_0.conda
@@ -3640,7 +3649,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/kiwisolver?source=project-defined-mapping
+  - pkg:pypi/kiwisolver?source=hash-mapping
   run_exports: {}
   size: 76409
   timestamp: 1787938398901
@@ -3674,7 +3683,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/lazy-object-proxy?source=project-defined-mapping
+  - pkg:pypi/lazy-object-proxy?source=hash-mapping
   size: 37683
   timestamp: 1762506838747
 - conda: https://conda.anaconda.org/conda-forge/linux-64/lazy-object-proxy-1.12.0-py310h83e8816_4.conda
@@ -3688,7 +3697,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/lazy-object-proxy?source=project-defined-mapping
+  - pkg:pypi/lazy-object-proxy?source=hash-mapping
   run_exports: {}
   size: 40334
   timestamp: 1787923434530
@@ -5708,7 +5717,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/markupsafe?source=project-defined-mapping
+  - pkg:pypi/markupsafe?source=hash-mapping
   run_exports: {}
   size: 23899
   timestamp: 1772445369460
@@ -5737,7 +5746,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/matplotlib?source=project-defined-mapping
+  - pkg:pypi/matplotlib?source=hash-mapping
   size: 7310356
   timestamp: 1740781078080
 - conda: https://conda.anaconda.org/conda-forge/linux-64/matplotlib-base-3.10.9-py310hfde16b3_0.conda
@@ -5767,7 +5776,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/matplotlib?source=project-defined-mapping
+  - pkg:pypi/matplotlib?source=hash-mapping
   run_exports: {}
   size: 7368168
   timestamp: 1777000572692
@@ -5877,7 +5886,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/msal-extensions?source=project-defined-mapping
+  - pkg:pypi/msal-extensions?source=hash-mapping
   run_exports: {}
   size: 34013
   timestamp: 1758663923965
@@ -5893,7 +5902,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/multidict?source=project-defined-mapping
+  - pkg:pypi/multidict?source=hash-mapping
   run_exports: {}
   size: 91663
   timestamp: 1771611110254
@@ -5914,7 +5923,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/mypy?source=project-defined-mapping
+  - pkg:pypi/mypy?source=hash-mapping
   size: 21052102
   timestamp: 1776802321406
 - conda: https://conda.anaconda.org/conda-forge/linux-64/mypy-2.3.1-py310hcd47339_0.conda
@@ -5935,7 +5944,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/mypy?source=project-defined-mapping
+  - pkg:pypi/mypy?source=hash-mapping
   run_exports: {}
   size: 21774124
   timestamp: 1786887297545
@@ -6018,7 +6027,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/numpy?source=project-defined-mapping
+  - pkg:pypi/numpy?source=hash-mapping
   run_exports:
     weak:
     - numpy >=1.26.4,<2.0a0
@@ -6138,7 +6147,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pandas?source=project-defined-mapping
+  - pkg:pypi/pandas?source=hash-mapping
   size: 13024685
   timestamp: 1715898109537
 - conda: https://conda.anaconda.org/conda-forge/linux-64/pandas-2.2.3-py310h5eaa309_1.conda
@@ -6158,7 +6167,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pandas?source=project-defined-mapping
+  - pkg:pypi/pandas?source=hash-mapping
   run_exports: {}
   size: 13014228
   timestamp: 1726878893275
@@ -6262,7 +6271,7 @@ packages:
   - libtiff >=4.7.1,<4.8.0a0
   license: HPND
   purls:
-  - pkg:pypi/pillow?source=project-defined-mapping
+  - pkg:pypi/pillow?source=hash-mapping
   run_exports: {}
   size: 915852
   timestamp: 1782912080163
@@ -6330,7 +6339,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/portalocker?source=project-defined-mapping
+  - pkg:pypi/portalocker?source=hash-mapping
   run_exports: {}
   size: 47147
   timestamp: 1757395763716
@@ -6345,7 +6354,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/propcache?source=project-defined-mapping
+  - pkg:pypi/propcache?source=hash-mapping
   size: 53576
   timestamp: 1744525075233
 - conda: https://conda.anaconda.org/conda-forge/linux-64/propcache-0.5.2-py310h3406613_0.conda
@@ -6359,7 +6368,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/propcache?source=project-defined-mapping
+  - pkg:pypi/propcache?source=hash-mapping
   run_exports: {}
   size: 50556
   timestamp: 1780037730173
@@ -6374,7 +6383,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/psutil?source=project-defined-mapping
+  - pkg:pypi/psutil?source=hash-mapping
   size: 179015
   timestamp: 1769678154886
 - conda: https://conda.anaconda.org/conda-forge/linux-64/psutil-7.2.2-py310h83e8816_2.conda
@@ -6388,7 +6397,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/psutil?source=project-defined-mapping
+  - pkg:pypi/psutil?source=hash-mapping
   run_exports: {}
   size: 178923
   timestamp: 1788190005909
@@ -6426,7 +6435,7 @@ packages:
   - python_abi 3.10.* *_cp310
   license: LGPL-2.1-only OR MPL-1.1
   purls:
-  - pkg:pypi/pycairo?source=project-defined-mapping
+  - pkg:pypi/pycairo?source=hash-mapping
   size: 116215
   timestamp: 1725886072253
 - conda: https://conda.anaconda.org/conda-forge/linux-64/pycairo-1.29.1-py310h4b78231_0.conda
@@ -6444,7 +6453,7 @@ packages:
   - python_abi 3.10.* *_cp310
   license: LGPL-2.1-only OR MPL-1.1
   purls:
-  - pkg:pypi/pycairo?source=project-defined-mapping
+  - pkg:pypi/pycairo?source=hash-mapping
   run_exports: {}
   size: 120592
   timestamp: 1786388623824
@@ -6459,7 +6468,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pycosat?source=project-defined-mapping
+  - pkg:pypi/pycosat?source=hash-mapping
   run_exports: {}
   size: 85174
   timestamp: 1788489358170
@@ -6474,9 +6483,27 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pycosat?source=project-defined-mapping
+  - pkg:pypi/pycosat?source=hash-mapping
   size: 84754
   timestamp: 1757744718942
+- conda: https://conda.anaconda.org/conda-forge/linux-64/pydantic-core-2.46.5-py310hbfe5df0_1.conda
+  sha256: a6a9fa2ba997171fc18f1f6d9b0c3824ea7b724dfa7f1ea05457b57dd2841f3e
+  md5: 6d32b80215d6a4692c32a6f3a2293344
+  depends:
+  - python
+  - typing-extensions >=4.6.0,!=4.7.0
+  - __glibc >=2.17,<3.0.a0
+  - libgcc >=15
+  - python_abi 3.10.* *_cp310
+  constrains:
+  - __glibc >=2.17
+  license: MIT
+  license_family: MIT
+  purls:
+  - pkg:pypi/pydantic-core?source=hash-mapping
+  run_exports: {}
+  size: 1854646
+  timestamp: 1787928990554
 - conda: https://conda.anaconda.org/conda-forge/linux-64/pygobject-3.48.2-py310h30b043a_0.conda
   sha256: 2c868054820bb7052e6cd415e5c9ebcb18e2afb2cd6582f1bbecb0ed891f465e
   md5: 79c91ba7167431f27815102f5a58704c
@@ -6492,8 +6519,7 @@ packages:
   - python_abi 3.10.* *_cp310
   license: LGPL-2.1-or-later
   license_family: LGPL
-  purls:
-  - pkg:pypi/pygobject?source=project-defined-mapping
+  purls: []
   size: 387884
   timestamp: 1712552296607
 - conda: https://conda.anaconda.org/conda-forge/linux-64/pygobject-3.58.0-py310hcac34d9_0.conda
@@ -6517,7 +6543,7 @@ packages:
   license: LGPL-2.1-or-later
   license_family: LGPL
   purls:
-  - pkg:pypi/pygobject?source=project-defined-mapping
+  - pkg:pypi/pygobject?source=hash-mapping
   run_exports: {}
   size: 413156
   timestamp: 1787887202647
@@ -6595,7 +6621,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/librt?source=project-defined-mapping
+  - pkg:pypi/librt?source=hash-mapping
   run_exports: {}
   size: 167880
   timestamp: 1788228283024
@@ -6610,7 +6636,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/librt?source=project-defined-mapping
+  - pkg:pypi/librt?source=hash-mapping
   size: 80188
   timestamp: 1775764028557
 - conda: https://conda.anaconda.org/conda-forge/linux-64/pyyaml-6.0.3-py310h3406613_1.conda
@@ -6625,7 +6651,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pyyaml?source=project-defined-mapping
+  - pkg:pypi/pyyaml?source=hash-mapping
   run_exports: {}
   size: 176522
   timestamp: 1770223379599
@@ -6707,7 +6733,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/rpds-py?source=project-defined-mapping
+  - pkg:pypi/rpds-py?source=hash-mapping
   run_exports: {}
   size: 382893
   timestamp: 1764543243162
@@ -6742,7 +6768,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ruamel-yaml?source=project-defined-mapping
+  - pkg:pypi/ruamel-yaml?source=hash-mapping
   run_exports: {}
   size: 200204
   timestamp: 1698138756832
@@ -6757,7 +6783,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ruamel-yaml-clib?source=project-defined-mapping
+  - pkg:pypi/ruamel-yaml-clib?source=hash-mapping
   size: 152839
   timestamp: 1766159514181
 - conda: https://conda.anaconda.org/conda-forge/linux-64/ruamel.yaml.clib-0.2.15-py310h83e8816_3.conda
@@ -6771,7 +6797,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ruamel-yaml-clib?source=project-defined-mapping
+  - pkg:pypi/ruamel-yaml-clib?source=hash-mapping
   run_exports: {}
   size: 159605
   timestamp: 1788170279239
@@ -6786,7 +6812,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ruamel-yaml-conda?source=project-defined-mapping
+  - pkg:pypi/ruamel-yaml-conda?source=hash-mapping
   size: 263577
   timestamp: 1695546539205
 - conda: https://conda.anaconda.org/conda-forge/linux-64/s2n-1.7.0-ha63dd3a_1.conda
@@ -6891,7 +6917,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/unicodedata2?source=project-defined-mapping
+  - pkg:pypi/unicodedata2?source=hash-mapping
   run_exports: {}
   size: 410408
   timestamp: 1770909105501
@@ -7000,7 +7026,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/watchfiles?source=project-defined-mapping
+  - pkg:pypi/watchfiles?source=hash-mapping
   size: 413743
   timestamp: 1760456807594
 - conda: https://conda.anaconda.org/conda-forge/linux-64/watchfiles-1.2.0-py310hf7b62b8_1.conda
@@ -7017,7 +7043,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/watchfiles?source=project-defined-mapping
+  - pkg:pypi/watchfiles?source=hash-mapping
   run_exports: {}
   size: 384775
   timestamp: 1781180267629
@@ -7049,7 +7075,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/websockets?source=project-defined-mapping
+  - pkg:pypi/websockets?source=hash-mapping
   size: 296372
   timestamp: 1768087389982
 - conda: https://conda.anaconda.org/conda-forge/linux-64/websockets-16.1.1-py310h99dffb4_0.conda
@@ -7063,7 +7089,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/websockets?source=project-defined-mapping
+  - pkg:pypi/websockets?source=hash-mapping
   run_exports: {}
   size: 300440
   timestamp: 1784377052117
@@ -7134,7 +7160,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/wrapt?source=project-defined-mapping
+  - pkg:pypi/wrapt?source=hash-mapping
   size: 79028
   timestamp: 1772794814677
 - conda: https://conda.anaconda.org/conda-forge/linux-64/wrapt-2.4.0-py310h83e8816_0.conda
@@ -7148,7 +7174,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/wrapt?source=project-defined-mapping
+  - pkg:pypi/wrapt?source=hash-mapping
   run_exports: {}
   size: 125125
   timestamp: 1788174910599
@@ -7761,7 +7787,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/yarl?source=project-defined-mapping
+  - pkg:pypi/yarl?source=hash-mapping
   size: 135869
   timestamp: 1772409416549
 - conda: https://conda.anaconda.org/conda-forge/linux-64/yarl-1.24.5-py310h3406613_0.conda
@@ -7778,7 +7804,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/yarl?source=project-defined-mapping
+  - pkg:pypi/yarl?source=hash-mapping
   run_exports: {}
   size: 158237
   timestamp: 1784526447090
@@ -7823,7 +7849,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/zstandard?source=project-defined-mapping
+  - pkg:pypi/zstandard?source=hash-mapping
   size: 477581
   timestamp: 1756075706687
 - conda: https://conda.anaconda.org/conda-forge/linux-64/zstandard-0.25.0-py310h83e8816_3.conda
@@ -7840,7 +7866,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/zstandard?source=project-defined-mapping
+  - pkg:pypi/zstandard?source=hash-mapping
   run_exports: {}
   size: 455310
   timestamp: 1787896525770
@@ -7890,7 +7916,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/aiohappyeyeballs?source=project-defined-mapping
+  - pkg:pypi/aiohappyeyeballs?source=hash-mapping
   size: 19750
   timestamp: 1741775303303
 - conda: https://conda.anaconda.org/conda-forge/noarch/aiohappyeyeballs-2.7.1-pyhd8ed1ab_0.conda
@@ -7901,7 +7927,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/aiohappyeyeballs?source=project-defined-mapping
+  - pkg:pypi/aiohappyeyeballs?source=hash-mapping
   run_exports: {}
   size: 24690
   timestamp: 1782986823268
@@ -7915,7 +7941,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/aiosignal?source=project-defined-mapping
+  - pkg:pypi/aiosignal?source=hash-mapping
   run_exports: {}
   size: 13688
   timestamp: 1751626573984
@@ -7927,10 +7953,23 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/alabaster?source=project-defined-mapping
+  - pkg:pypi/alabaster?source=hash-mapping
   run_exports: {}
   size: 18365
   timestamp: 1704848898483
+- conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
+  sha256: b8fcb994134d3918d1c64a9d62f4168ff85d5bfb89e698102fe4ed679fe0df24
+  md5: 108c928d2a8551832dbc762b535e90bb
+  depends:
+  - python >=3.10
+  - typing-extensions >=4.0.0
+  license: MIT
+  license_family: MIT
+  purls:
+  - pkg:pypi/annotated-types?source=hash-mapping
+  run_exports: {}
+  size: 19461
+  timestamp: 1784935220549
 - conda: https://conda.anaconda.org/conda-forge/noarch/anyio-4.13.0-pyhcf101f3_0.conda
   sha256: f09aed24661cd45ba54a43772504f05c0698248734f9ae8cd289d314ac89707e
   md5: af2df4b9108808da3dc76710fe50eae2
@@ -7966,7 +8005,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/anyio?source=project-defined-mapping
+  - pkg:pypi/anyio?source=hash-mapping
   run_exports: {}
   size: 164465
   timestamp: 1783889660383
@@ -7977,7 +8016,7 @@ packages:
   - python >=3.10
   license: MIT OR Apache-2.0
   purls:
-  - pkg:pypi/archspec?source=project-defined-mapping
+  - pkg:pypi/archspec?source=compressed-mapping
   run_exports: {}
   size: 59940
   timestamp: 1790873730760
@@ -7989,7 +8028,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/argcomplete?source=project-defined-mapping
+  - pkg:pypi/argcomplete?source=hash-mapping
   size: 42386
   timestamp: 1760975036972
 - conda: https://conda.anaconda.org/conda-forge/noarch/argcomplete-3.7.2-pyhcf101f3_0.conda
@@ -8001,7 +8040,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/argcomplete?source=project-defined-mapping
+  - pkg:pypi/argcomplete?source=hash-mapping
   run_exports: {}
   size: 47150
   timestamp: 1786180543999
@@ -8014,7 +8053,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/async-timeout?source=project-defined-mapping
+  - pkg:pypi/async-timeout?source=hash-mapping
   run_exports: {}
   size: 13559
   timestamp: 1767290444597
@@ -8027,7 +8066,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/attrs?source=project-defined-mapping
+  - pkg:pypi/attrs?source=hash-mapping
   run_exports: {}
   size: 64927
   timestamp: 1773935801332
@@ -8041,7 +8080,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/aws-xray-sdk?source=project-defined-mapping
+  - pkg:pypi/aws-xray-sdk?source=hash-mapping
   run_exports: {}
   size: 74329
   timestamp: 1761834463554
@@ -8056,7 +8095,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/azure-core?source=project-defined-mapping
+  - pkg:pypi/azure-core?source=hash-mapping
   run_exports: {}
   size: 117175
   timestamp: 1771454160201
@@ -8073,7 +8112,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/azure-identity?source=project-defined-mapping
+  - pkg:pypi/azure-identity?source=hash-mapping
   run_exports: {}
   size: 93917
   timestamp: 1773533889494
@@ -8088,7 +8127,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/babel?source=project-defined-mapping
+  - pkg:pypi/babel?source=hash-mapping
   run_exports: {}
   size: 7684321
   timestamp: 1772555330347
@@ -8100,7 +8139,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/blinker?source=project-defined-mapping
+  - pkg:pypi/blinker?source=hash-mapping
   run_exports: {}
   size: 13934
   timestamp: 1731096548765
@@ -8112,7 +8151,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/boltons?source=project-defined-mapping
+  - pkg:pypi/boltons?source=hash-mapping
   run_exports: {}
   size: 309453
   timestamp: 1784706150046
@@ -8127,7 +8166,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/boto3?source=project-defined-mapping
+  - pkg:pypi/boto3?source=hash-mapping
   size: 85640
   timestamp: 1776969984913
 - conda: https://conda.anaconda.org/conda-forge/noarch/boto3-1.43.84-pyhd8ed1ab_0.conda
@@ -8141,7 +8180,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/boto3?source=project-defined-mapping
+  - pkg:pypi/boto3?source=hash-mapping
   run_exports: {}
   size: 88667
   timestamp: 1788432219477
@@ -8156,7 +8195,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/boto3-stubs?source=project-defined-mapping
+  - pkg:pypi/boto3-stubs?source=hash-mapping
   size: 56304
   timestamp: 1776901994560
 - conda: https://conda.anaconda.org/conda-forge/noarch/boto3-stubs-1.43.84-pyhd8ed1ab_0.conda
@@ -8170,7 +8209,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/boto3-stubs?source=project-defined-mapping
+  - pkg:pypi/boto3-stubs?source=hash-mapping
   run_exports: {}
   size: 56731
   timestamp: 1788229031695
@@ -8185,7 +8224,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/botocore?source=project-defined-mapping
+  - pkg:pypi/botocore?source=hash-mapping
   size: 8553833
   timestamp: 1776963288291
 - conda: https://conda.anaconda.org/conda-forge/noarch/botocore-1.43.114-pyhd8ed1ab_0.conda
@@ -8199,7 +8238,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/botocore?source=project-defined-mapping
+  - pkg:pypi/botocore?source=hash-mapping
   run_exports: {}
   size: 9197597
   timestamp: 1792163539266
@@ -8214,7 +8253,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/botocore-stubs?source=project-defined-mapping
+  - pkg:pypi/botocore-stubs?source=hash-mapping
   size: 48064
   timestamp: 1770906288682
 - conda: https://conda.anaconda.org/conda-forge/noarch/botocore-stubs-1.43.67-pyhcf101f3_0.conda
@@ -8228,7 +8267,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/botocore-stubs?source=project-defined-mapping
+  - pkg:pypi/botocore-stubs?source=hash-mapping
   run_exports: {}
   size: 48189
   timestamp: 1786216684913
@@ -8258,7 +8297,7 @@ packages:
   - python >=3.10
   license: ISC
   purls:
-  - pkg:pypi/certifi?source=project-defined-mapping
+  - pkg:pypi/certifi?source=hash-mapping
   size: 135656
   timestamp: 1776866680878
 - conda: https://conda.anaconda.org/conda-forge/noarch/certifi-2026.7.22-pyhd8ed1ab_0.conda
@@ -8268,7 +8307,7 @@ packages:
   - python >=3.10
   license: ISC
   purls:
-  - pkg:pypi/certifi?source=project-defined-mapping
+  - pkg:pypi/certifi?source=hash-mapping
   run_exports: {}
   size: 137015
   timestamp: 1784717699092
@@ -8280,7 +8319,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/charset-normalizer?source=project-defined-mapping
+  - pkg:pypi/charset-normalizer?source=hash-mapping
   size: 58872
   timestamp: 1775127203018
 - conda: https://conda.anaconda.org/conda-forge/noarch/click-8.3.2-pyhc90fa1f_0.conda
@@ -8293,7 +8332,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/click?source=project-defined-mapping
+  - pkg:pypi/click?source=hash-mapping
   size: 98253
   timestamp: 1775578217828
 - conda: https://conda.anaconda.org/conda-forge/noarch/click-8.4.2-pyhc90fa1f_0.conda
@@ -8306,7 +8345,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/click?source=project-defined-mapping
+  - pkg:pypi/click?source=hash-mapping
   run_exports: {}
   size: 107155
   timestamp: 1783085363526
@@ -8318,7 +8357,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/colorama?source=project-defined-mapping
+  - pkg:pypi/colorama?source=hash-mapping
   run_exports: {}
   size: 27011
   timestamp: 1733218222191
@@ -8333,7 +8372,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/conda-package-handling?source=project-defined-mapping
+  - pkg:pypi/conda-package-handling?source=hash-mapping
   size: 257995
   timestamp: 1736345601691
 - conda: https://conda.anaconda.org/conda-forge/noarch/conda-package-handling-2.5.0-pyhcf101f3_0.conda
@@ -8348,7 +8387,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/conda-package-handling?source=project-defined-mapping
+  - pkg:pypi/conda-package-handling?source=hash-mapping
   run_exports: {}
   size: 256182
   timestamp: 1781015592350
@@ -8361,7 +8400,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/conda-package-streaming?source=project-defined-mapping
+  - pkg:pypi/conda-package-streaming?source=hash-mapping
   size: 21933
   timestamp: 1751548225624
 - conda: https://conda.anaconda.org/conda-forge/noarch/conda-package-streaming-0.13.0-pyhd8ed1ab_0.conda
@@ -8373,7 +8412,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/conda-package-streaming?source=project-defined-mapping
+  - pkg:pypi/conda-package-streaming?source=hash-mapping
   run_exports: {}
   size: 23954
   timestamp: 1781293054998
@@ -8388,7 +8427,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/conda-tree?source=project-defined-mapping
+  - pkg:pypi/conda-tree?source=hash-mapping
   run_exports: {}
   size: 13556
   timestamp: 1764597802352
@@ -8408,7 +8447,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/constructor?source=project-defined-mapping
+  - pkg:pypi/constructor?source=hash-mapping
   run_exports: {}
   size: 150135
   timestamp: 1742894363471
@@ -8433,7 +8472,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/cycler?source=project-defined-mapping
+  - pkg:pypi/cycler?source=hash-mapping
   run_exports: {}
   size: 14778
   timestamp: 1764466758386
@@ -8445,7 +8484,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/distro?source=project-defined-mapping
+  - pkg:pypi/distro?source=hash-mapping
   run_exports: {}
   size: 40854
   timestamp: 1675116355989
@@ -8457,7 +8496,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/docopt?source=project-defined-mapping
+  - pkg:pypi/docopt?source=hash-mapping
   run_exports: {}
   size: 18876
   timestamp: 1733817956506
@@ -8470,7 +8509,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/doit?source=project-defined-mapping
+  - pkg:pypi/doit?source=hash-mapping
   run_exports: {}
   size: 78854
   timestamp: 1770674540299
@@ -8482,7 +8521,7 @@ packages:
   - typing_extensions >=4.6.0
   license: MIT and PSF-2.0
   purls:
-  - pkg:pypi/exceptiongroup?source=project-defined-mapping
+  - pkg:pypi/exceptiongroup?source=hash-mapping
   run_exports: {}
   size: 21333
   timestamp: 1763918099466
@@ -8501,7 +8540,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/flask?source=project-defined-mapping
+  - pkg:pypi/flask?source=hash-mapping
   run_exports: {}
   size: 87428
   timestamp: 1771489274528
@@ -8516,7 +8555,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/flask-cors?source=project-defined-mapping
+  - pkg:pypi/flask-cors?source=hash-mapping
   size: 18954
   timestamp: 1765657357956
 - conda: https://conda.anaconda.org/conda-forge/noarch/flask-cors-6.0.5-pyhcf101f3_0.conda
@@ -8531,7 +8570,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/flask-cors?source=project-defined-mapping
+  - pkg:pypi/flask-cors?source=hash-mapping
   run_exports: {}
   size: 32363
   timestamp: 1780966463231
@@ -8604,7 +8643,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/fsspec?source=project-defined-mapping
+  - pkg:pypi/fsspec?source=hash-mapping
   size: 148973
   timestamp: 1774699581537
 - conda: https://conda.anaconda.org/conda-forge/noarch/fsspec-2026.7.0-pyhd8ed1ab_0.conda
@@ -8615,7 +8654,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/fsspec?source=project-defined-mapping
+  - pkg:pypi/fsspec?source=hash-mapping
   run_exports: {}
   size: 151868
   timestamp: 1785325238671
@@ -8628,7 +8667,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/gitdb?source=project-defined-mapping
+  - pkg:pypi/gitdb?source=hash-mapping
   run_exports: {}
   size: 53136
   timestamp: 1735887290843
@@ -8642,7 +8681,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/gitpython?source=project-defined-mapping
+  - pkg:pypi/gitpython?source=hash-mapping
   size: 159799
   timestamp: 1776853192304
 - conda: https://conda.anaconda.org/conda-forge/noarch/gitpython-3.1.61-pyhcf101f3_0.conda
@@ -8656,7 +8695,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/gitpython?source=project-defined-mapping
+  - pkg:pypi/gitpython?source=hash-mapping
   run_exports: {}
   size: 178174
   timestamp: 1787936103205
@@ -8670,7 +8709,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/h11?source=project-defined-mapping
+  - pkg:pypi/h11?source=hash-mapping
   run_exports: {}
   size: 39069
   timestamp: 1767729720872
@@ -8685,7 +8724,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/h2?source=project-defined-mapping
+  - pkg:pypi/h2?source=hash-mapping
   run_exports: {}
   size: 100789
   timestamp: 1785796355216
@@ -8697,7 +8736,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/hpack?source=project-defined-mapping
+  - pkg:pypi/hpack?source=hash-mapping
   run_exports: {}
   size: 32884
   timestamp: 1782283986153
@@ -8710,7 +8749,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/humanfriendly?source=project-defined-mapping
+  - pkg:pypi/humanfriendly?source=hash-mapping
   run_exports: {}
   size: 73563
   timestamp: 1733928021866
@@ -8722,7 +8761,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/hyperframe?source=project-defined-mapping
+  - pkg:pypi/hyperframe?source=hash-mapping
   run_exports: {}
   size: 17397
   timestamp: 1737618427549
@@ -8734,7 +8773,7 @@ packages:
   - python
   license: BSD-3-Clause
   purls:
-  - pkg:pypi/idna?source=project-defined-mapping
+  - pkg:pypi/idna?source=hash-mapping
   size: 59038
   timestamp: 1776947141407
 - conda: https://conda.anaconda.org/conda-forge/noarch/idna-3.19-pyhcf101f3_0.conda
@@ -8746,7 +8785,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/idna?source=project-defined-mapping
+  - pkg:pypi/idna?source=hash-mapping
   run_exports: {}
   size: 177433
   timestamp: 1787059857580
@@ -8769,7 +8808,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/imagesize?source=project-defined-mapping
+  - pkg:pypi/imagesize?source=hash-mapping
   run_exports: {}
   size: 21467
   timestamp: 1787649248672
@@ -8783,7 +8822,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/importlib-metadata?source=project-defined-mapping
+  - pkg:pypi/importlib-metadata?source=hash-mapping
   size: 34387
   timestamp: 1773931568510
 - conda: https://conda.anaconda.org/conda-forge/noarch/importlib-metadata-9.0.1-pyhcf101f3_0.conda
@@ -8796,7 +8835,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/importlib-metadata?source=project-defined-mapping
+  - pkg:pypi/importlib-metadata?source=hash-mapping
   run_exports: {}
   size: 34920
   timestamp: 1787943971257
@@ -8808,7 +8847,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/iniconfig?source=project-defined-mapping
+  - pkg:pypi/iniconfig?source=hash-mapping
   run_exports: {}
   size: 13387
   timestamp: 1760831448842
@@ -8820,7 +8859,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/itsdangerous?source=project-defined-mapping
+  - pkg:pypi/itsdangerous?source=hash-mapping
   run_exports: {}
   size: 19180
   timestamp: 1733308353037
@@ -8834,7 +8873,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/jinja2?source=project-defined-mapping
+  - pkg:pypi/jinja2?source=hash-mapping
   run_exports: {}
   size: 120685
   timestamp: 1764517220861
@@ -8846,7 +8885,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/jmespath?source=project-defined-mapping
+  - pkg:pypi/jmespath?source=hash-mapping
   run_exports: {}
   size: 23708
   timestamp: 1733229244590
@@ -8859,7 +8898,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/joserfc?source=project-defined-mapping
+  - pkg:pypi/joserfc?source=hash-mapping
   run_exports: {}
   size: 51404
   timestamp: 1764488278889
@@ -8872,7 +8911,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/jsondiff?source=project-defined-mapping
+  - pkg:pypi/jsondiff?source=hash-mapping
   run_exports: {}
   size: 18019
   timestamp: 1735929187910
@@ -8885,7 +8924,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/jsonpatch?source=project-defined-mapping
+  - pkg:pypi/jsonpatch?source=hash-mapping
   run_exports: {}
   size: 17311
   timestamp: 1733814664790
@@ -8898,7 +8937,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/jsonpointer?source=project-defined-mapping
+  - pkg:pypi/jsonpointer?source=hash-mapping
   run_exports: {}
   size: 14190
   timestamp: 1774311356147
@@ -8915,7 +8954,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/jsonschema?source=project-defined-mapping
+  - pkg:pypi/jsonschema?source=hash-mapping
   run_exports: {}
   size: 81426
   timestamp: 1752804622309
@@ -8932,7 +8971,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/jsonschema-path?source=project-defined-mapping
+  - pkg:pypi/jsonschema-path?source=hash-mapping
   size: 26730
   timestamp: 1772634336518
 - conda: https://conda.anaconda.org/conda-forge/noarch/jsonschema-path-0.4.6-pyhcf101f3_0.conda
@@ -8948,7 +8987,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/jsonschema-path?source=project-defined-mapping
+  - pkg:pypi/jsonschema-path?source=hash-mapping
   run_exports: {}
   size: 26947
   timestamp: 1777376717178
@@ -8962,7 +9001,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/jsonschema-specifications?source=project-defined-mapping
+  - pkg:pypi/jsonschema-specifications?source=hash-mapping
   run_exports: {}
   size: 19236
   timestamp: 1757335715225
@@ -9006,7 +9045,7 @@ packages:
   - python >=3.4
   license: LGPL-2.1-or-later
   purls:
-  - pkg:pypi/libusb1?source=project-defined-mapping
+  - pkg:pypi/libusb1?source=hash-mapping
   run_exports: {}
   size: 53438
   timestamp: 1633478997323
@@ -9034,7 +9073,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/moto?source=project-defined-mapping
+  - pkg:pypi/moto?source=hash-mapping
   size: 5400249
   timestamp: 1773013554074
 - conda: https://conda.anaconda.org/conda-forge/noarch/moto-5.2.3-pyhcf101f3_0.conda
@@ -9062,7 +9101,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/moto?source=project-defined-mapping
+  - pkg:pypi/moto?source=hash-mapping
   run_exports: {}
   size: 5572804
   timestamp: 1787454086373
@@ -9077,7 +9116,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/msal?source=project-defined-mapping
+  - pkg:pypi/msal?source=hash-mapping
   size: 97884
   timestamp: 1775737694073
 - conda: https://conda.anaconda.org/conda-forge/noarch/msal-1.38.0-pyhd8ed1ab_0.conda
@@ -9091,7 +9130,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/msal?source=project-defined-mapping
+  - pkg:pypi/msal?source=hash-mapping
   run_exports: {}
   size: 105325
   timestamp: 1787579999719
@@ -9103,7 +9142,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/munkres?source=project-defined-mapping
+  - pkg:pypi/munkres?source=hash-mapping
   run_exports: {}
   size: 15851
   timestamp: 1749895533014
@@ -9117,7 +9156,7 @@ packages:
   - python
   license: MIT
   purls:
-  - pkg:pypi/mypy-boto3-s3?source=project-defined-mapping
+  - pkg:pypi/mypy-boto3-s3?source=hash-mapping
   size: 49263
   timestamp: 1776946979252
 - conda: https://conda.anaconda.org/conda-forge/noarch/mypy-boto3-s3-1.43.66-pyhcf101f3_0.conda
@@ -9131,7 +9170,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/mypy-boto3-s3?source=project-defined-mapping
+  - pkg:pypi/mypy-boto3-s3?source=hash-mapping
   run_exports: {}
   size: 50155
   timestamp: 1786076229721
@@ -9145,7 +9184,7 @@ packages:
   - python
   license: MIT
   purls:
-  - pkg:pypi/mypy-boto3-ec2?source=project-defined-mapping
+  - pkg:pypi/mypy-boto3-ec2?source=hash-mapping
   size: 199152
   timestamp: 1776908502274
 - conda: https://conda.anaconda.org/conda-forge/noarch/mypy_boto3_ec2-1.43.82-pyhcf101f3_0.conda
@@ -9159,7 +9198,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/mypy-boto3-ec2?source=project-defined-mapping
+  - pkg:pypi/mypy-boto3-ec2?source=hash-mapping
   run_exports: {}
   size: 207080
   timestamp: 1787887788154
@@ -9171,7 +9210,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/mypy-extensions?source=project-defined-mapping
+  - pkg:pypi/mypy-extensions?source=hash-mapping
   run_exports: {}
   size: 11766
   timestamp: 1745776666688
@@ -9189,7 +9228,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/networkx?source=project-defined-mapping
+  - pkg:pypi/networkx?source=hash-mapping
   run_exports: {}
   size: 1265008
   timestamp: 1731521053408
@@ -9208,7 +9247,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/openapi-schema-validator?source=project-defined-mapping
+  - pkg:pypi/openapi-schema-validator?source=hash-mapping
   run_exports: {}
   size: 27080
   timestamp: 1772154317906
@@ -9224,7 +9263,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/openapi-spec-validator?source=project-defined-mapping
+  - pkg:pypi/openapi-spec-validator?source=hash-mapping
   run_exports: {}
   size: 1040644
   timestamp: 1772241760129
@@ -9237,7 +9276,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/packaging?source=project-defined-mapping
+  - pkg:pypi/packaging?source=hash-mapping
   size: 89360
   timestamp: 1776209387231
 - conda: https://conda.anaconda.org/conda-forge/noarch/packaging-26.3-pyhc364b38_0.conda
@@ -9249,7 +9288,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/packaging?source=project-defined-mapping
+  - pkg:pypi/packaging?source=hash-mapping
   run_exports: {}
   size: 116363
   timestamp: 1785888127370
@@ -9262,7 +9301,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/pathable?source=project-defined-mapping
+  - pkg:pypi/pathable?source=hash-mapping
   run_exports: {}
   size: 39108
   timestamp: 1771597306442
@@ -9273,7 +9312,7 @@ packages:
   - python >=3.10
   license: MPL-2.0
   purls:
-  - pkg:pypi/pathspec?source=project-defined-mapping
+  - pkg:pypi/pathspec?source=hash-mapping
   size: 55709
   timestamp: 1776936584852
 - conda: https://conda.anaconda.org/conda-forge/noarch/pathspec-1.1.1-pyhd8ed1ab_0.conda
@@ -9284,7 +9323,7 @@ packages:
   license: MPL-2.0
   license_family: MOZILLA
   purls:
-  - pkg:pypi/pathspec?source=project-defined-mapping
+  - pkg:pypi/pathspec?source=hash-mapping
   run_exports: {}
   size: 56559
   timestamp: 1777271601895
@@ -9298,7 +9337,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pip?source=project-defined-mapping
+  - pkg:pypi/pip?source=hash-mapping
   size: 1181790
   timestamp: 1770270305795
 - conda: https://conda.anaconda.org/conda-forge/noarch/pip-26.2.1-pyh8b19718_0.conda
@@ -9311,7 +9350,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pip?source=project-defined-mapping
+  - pkg:pypi/pip?source=hash-mapping
   run_exports: {}
   size: 1199593
   timestamp: 1785914492234
@@ -9334,7 +9373,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pluggy?source=project-defined-mapping
+  - pkg:pypi/pluggy?source=hash-mapping
   run_exports: {}
   size: 25877
   timestamp: 1764896838868
@@ -9349,7 +9388,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/prompt-toolkit?source=project-defined-mapping
+  - pkg:pypi/prompt-toolkit?source=hash-mapping
   run_exports: {}
   size: 271841
   timestamp: 1744724188108
@@ -9362,7 +9401,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pycparser?source=project-defined-mapping
+  - pkg:pypi/pycparser?source=hash-mapping
   size: 110100
   timestamp: 1733195786147
 - conda: https://conda.anaconda.org/conda-forge/noarch/pycparser-3.0-pyhcf101f3_0.conda
@@ -9374,23 +9413,27 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pycparser?source=project-defined-mapping
+  - pkg:pypi/pycparser?source=hash-mapping
   run_exports: {}
   size: 55886
   timestamp: 1779293633166
-- conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-1.10.22-pyh3cfb1c2_0.conda
-  sha256: 8660b2660ed19ac7aea35cce1bb62be4e56fa41cc41018fefd27d8f53f536943
-  md5: 2aa2384cdd325356830840678adbefdc
+- conda: https://conda.anaconda.org/conda-forge/noarch/pydantic-2.13.5-pyhcf101f3_0.conda
+  sha256: 701ed8122021f62e1c9a46bdf4932ada911c10afa56ba0459f56da940bcbe5a7
+  md5: 2d0f9304fc1cb1e3e94e7b37c14cd70a
   depends:
+  - typing-inspection >=0.4.2
+  - typing_extensions >=4.14.1
   - python >=3.10
-  - typing_extensions >=4.2.0
+  - annotated-types >=0.6.0
+  - pydantic-core ==2.46.5
+  - python
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pydantic?source=project-defined-mapping
+  - pkg:pypi/pydantic?source=hash-mapping
   run_exports: {}
-  size: 137813
-  timestamp: 1756237920671
+  size: 346633
+  timestamp: 1787941273167
 - conda: https://conda.anaconda.org/conda-forge/noarch/pyelftools-0.32-pyh707e725_1.conda
   sha256: de3a334388959397ba7b69ee92d5dfaa0c1bd6a7ffcf49c3c4de2ac045c69d28
   md5: eae78c632c980c396cf6f711cf515c3a
@@ -9399,7 +9442,7 @@ packages:
   - python >=3.9
   license: Unlicense
   purls:
-  - pkg:pypi/pyelftools?source=project-defined-mapping
+  - pkg:pypi/pyelftools?source=hash-mapping
   size: 149336
   timestamp: 1744148364068
 - conda: https://conda.anaconda.org/conda-forge/noarch/pyelftools-0.33-pyh8f84b5b_0.conda
@@ -9411,7 +9454,7 @@ packages:
   - python
   license: Unlicense
   purls:
-  - pkg:pypi/pyelftools?source=project-defined-mapping
+  - pkg:pypi/pyelftools?source=hash-mapping
   run_exports: {}
   size: 164992
   timestamp: 1780071154221
@@ -9423,7 +9466,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pygments?source=project-defined-mapping
+  - pkg:pypi/pygments?source=hash-mapping
   size: 893031
   timestamp: 1774796815820
 - conda: https://conda.anaconda.org/conda-forge/noarch/pygments-2.21.0-pyhcf101f3_0.conda
@@ -9435,7 +9478,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pygments?source=project-defined-mapping
+  - pkg:pypi/pygments?source=compressed-mapping
   run_exports: {}
   size: 959376
   timestamp: 1786995678795
@@ -9451,7 +9494,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pyjwt?source=project-defined-mapping
+  - pkg:pypi/pyjwt?source=hash-mapping
   size: 32247
   timestamp: 1773482160904
 - conda: https://conda.anaconda.org/conda-forge/noarch/pyjwt-2.13.0-pyhcf101f3_0.conda
@@ -9466,7 +9509,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pyjwt?source=project-defined-mapping
+  - pkg:pypi/pyjwt?source=hash-mapping
   run_exports: {}
   size: 33417
   timestamp: 1779400286454
@@ -9481,7 +9524,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pykwalify?source=project-defined-mapping
+  - pkg:pypi/pykwalify?source=hash-mapping
   run_exports: {}
   size: 28622
   timestamp: 1753702642597
@@ -9494,7 +9537,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/pyopenssl?source=project-defined-mapping
+  - pkg:pypi/pyopenssl?source=hash-mapping
   run_exports: {}
   size: 129023
   timestamp: 1685514648328
@@ -9507,7 +9550,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pyparsing?source=project-defined-mapping
+  - pkg:pypi/pyparsing?source=hash-mapping
   run_exports: {}
   size: 110893
   timestamp: 1769003998136
@@ -9520,7 +9563,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/pysocks?source=project-defined-mapping
+  - pkg:pypi/pysocks?source=hash-mapping
   run_exports: {}
   size: 21085
   timestamp: 1733217331982
@@ -9542,7 +9585,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pytest?source=project-defined-mapping
+  - pkg:pypi/pytest?source=hash-mapping
   size: 299984
   timestamp: 1775644472530
 - conda: https://conda.anaconda.org/conda-forge/noarch/pytest-9.1.1-pyhc364b38_2.conda
@@ -9563,7 +9606,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pytest?source=project-defined-mapping
+  - pkg:pypi/pytest?source=hash-mapping
   run_exports: {}
   size: 306724
   timestamp: 1782127176429
@@ -9576,7 +9619,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/pytest-dependency?source=project-defined-mapping
+  - pkg:pypi/pytest-dependency?source=hash-mapping
   run_exports: {}
   size: 13731
   timestamp: 1733328549324
@@ -9589,7 +9632,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pytest-mock?source=project-defined-mapping
+  - pkg:pypi/pytest-mock?source=hash-mapping
   run_exports: {}
   size: 22968
   timestamp: 1758101248317
@@ -9602,7 +9645,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/python-dateutil?source=project-defined-mapping
+  - pkg:pypi/python-dateutil?source=hash-mapping
   run_exports: {}
   size: 222742
   timestamp: 1709299922152
@@ -9626,7 +9669,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/graphviz?source=project-defined-mapping
+  - pkg:pypi/graphviz?source=hash-mapping
   run_exports: {}
   size: 38837
   timestamp: 1749998558249
@@ -9638,7 +9681,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/tzdata?source=project-defined-mapping
+  - pkg:pypi/tzdata?source=hash-mapping
   size: 147315
   timestamp: 1775223532978
 - conda: https://conda.anaconda.org/conda-forge/noarch/python-tzdata-2026.3-pyhd8ed1ab_0.conda
@@ -9649,7 +9692,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/tzdata?source=project-defined-mapping
+  - pkg:pypi/tzdata?source=hash-mapping
   run_exports: {}
   size: 146862
   timestamp: 1783704822814
@@ -9695,7 +9738,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pytz?source=project-defined-mapping
+  - pkg:pypi/pytz?source=hash-mapping
   run_exports: {}
   size: 188538
   timestamp: 1706886944988
@@ -9708,7 +9751,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pytz?source=project-defined-mapping
+  - pkg:pypi/pytz?source=hash-mapping
   size: 201725
   timestamp: 1773679724369
 - conda: https://conda.anaconda.org/conda-forge/noarch/referencing-0.37.0-pyhcf101f3_0.conda
@@ -9723,7 +9766,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/referencing?source=project-defined-mapping
+  - pkg:pypi/referencing?source=hash-mapping
   run_exports: {}
   size: 51788
   timestamp: 1760379115194
@@ -9742,7 +9785,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/requests?source=project-defined-mapping
+  - pkg:pypi/requests?source=hash-mapping
   size: 63712
   timestamp: 1774894783063
 - conda: https://conda.anaconda.org/conda-forge/noarch/requests-2.34.2-pyhcf101f3_0.conda
@@ -9760,7 +9803,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/requests?source=project-defined-mapping
+  - pkg:pypi/requests?source=hash-mapping
   run_exports: {}
   size: 68709
   timestamp: 1778851103479
@@ -9777,7 +9820,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/responses?source=project-defined-mapping
+  - pkg:pypi/responses?source=hash-mapping
   size: 37444
   timestamp: 1771532895838
 - conda: https://conda.anaconda.org/conda-forge/noarch/responses-0.26.3-pyhcf101f3_0.conda
@@ -9792,7 +9835,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/responses?source=project-defined-mapping
+  - pkg:pypi/responses?source=hash-mapping
   run_exports: {}
   size: 42882
   timestamp: 1787783809696
@@ -9805,7 +9848,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/rfc3339-validator?source=project-defined-mapping
+  - pkg:pypi/rfc3339-validator?source=hash-mapping
   run_exports: {}
   size: 10209
   timestamp: 1733600040800
@@ -9818,7 +9861,7 @@ packages:
   - python >=3.5
   license: BSD 3-Clause
   purls:
-  - pkg:pypi/s3fs?source=project-defined-mapping
+  - pkg:pypi/s3fs?source=hash-mapping
   run_exports: {}
   size: 21157
   timestamp: 1585670623844
@@ -9831,7 +9874,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/s3transfer?source=project-defined-mapping
+  - pkg:pypi/s3transfer?source=hash-mapping
   size: 67192
   timestamp: 1776945254391
 - conda: https://conda.anaconda.org/conda-forge/noarch/s3transfer-0.19.2-pyhd8ed1ab_0.conda
@@ -9843,7 +9886,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/s3transfer?source=project-defined-mapping
+  - pkg:pypi/s3transfer?source=hash-mapping
   run_exports: {}
   size: 73914
   timestamp: 1784820701090
@@ -9876,7 +9919,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/setuptools?source=project-defined-mapping
+  - pkg:pypi/setuptools?source=hash-mapping
   size: 639697
   timestamp: 1773074868565
 - conda: https://conda.anaconda.org/conda-forge/noarch/setuptools-84.0.0-pyh332efcf_0.conda
@@ -9887,7 +9930,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/setuptools?source=project-defined-mapping
+  - pkg:pypi/setuptools?source=hash-mapping
   run_exports: {}
   size: 524488
   timestamp: 1786282924579
@@ -9900,7 +9943,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/six?source=project-defined-mapping
+  - pkg:pypi/six?source=hash-mapping
   run_exports: {}
   size: 18455
   timestamp: 1753199211006
@@ -9913,7 +9956,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/smmap?source=project-defined-mapping
+  - pkg:pypi/smmap?source=hash-mapping
   run_exports: {}
   size: 27262
   timestamp: 1781021238494
@@ -9925,7 +9968,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/smmap?source=project-defined-mapping
+  - pkg:pypi/smmap?source=hash-mapping
   size: 27064
   timestamp: 1775587040128
 - conda: https://conda.anaconda.org/conda-forge/noarch/snowballstemmer-3.0.1-pyhd8ed1ab_0.conda
@@ -9947,7 +9990,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/snowballstemmer?source=project-defined-mapping
+  - pkg:pypi/snowballstemmer?source=hash-mapping
   run_exports: {}
   size: 74456
   timestamp: 1780468201547
@@ -9977,7 +10020,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinx?source=project-defined-mapping
+  - pkg:pypi/sphinx?source=hash-mapping
   run_exports: {}
   size: 1345378
   timestamp: 1713555005540
@@ -9995,7 +10038,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/sphinx-autobuild?source=project-defined-mapping
+  - pkg:pypi/sphinx-autobuild?source=hash-mapping
   run_exports: {}
   size: 17305
   timestamp: 1736585842606
@@ -10025,7 +10068,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/sphinx-rtd-theme?source=project-defined-mapping
+  - pkg:pypi/sphinx-rtd-theme?source=hash-mapping
   run_exports: {}
   size: 6616185
   timestamp: 1785314437148
@@ -10038,7 +10081,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinxcontrib-applehelp?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-applehelp?source=hash-mapping
   run_exports: {}
   size: 29752
   timestamp: 1733754216334
@@ -10051,7 +10094,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinxcontrib-devhelp?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-devhelp?source=hash-mapping
   run_exports: {}
   size: 24536
   timestamp: 1733754232002
@@ -10064,7 +10107,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinxcontrib-htmlhelp?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-htmlhelp?source=hash-mapping
   run_exports: {}
   size: 32895
   timestamp: 1733754385092
@@ -10076,7 +10119,7 @@ packages:
   - sphinx >=1.8
   license: 0BSD AND MIT
   purls:
-  - pkg:pypi/sphinxcontrib-jquery?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-jquery?source=hash-mapping
   run_exports: {}
   size: 112964
   timestamp: 1734344603903
@@ -10088,7 +10131,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinxcontrib-jsmath?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-jsmath?source=hash-mapping
   run_exports: {}
   size: 10462
   timestamp: 1733753857224
@@ -10101,7 +10144,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinxcontrib-qthelp?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-qthelp?source=hash-mapping
   run_exports: {}
   size: 26959
   timestamp: 1733753505008
@@ -10126,7 +10169,7 @@ packages:
   license: BSD-2-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/sphinxcontrib-serializinghtml?source=project-defined-mapping
+  - pkg:pypi/sphinxcontrib-serializinghtml?source=hash-mapping
   run_exports: {}
   size: 30640
   timestamp: 1781260357443
@@ -10155,7 +10198,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/starlette?source=project-defined-mapping
+  - pkg:pypi/starlette?source=hash-mapping
   run_exports: {}
   size: 65974
   timestamp: 1786315934415
@@ -10167,7 +10210,7 @@ packages:
   license: Apache-2.0
   license_family: Apache
   purls:
-  - pkg:pypi/sty?source=project-defined-mapping
+  - pkg:pypi/sty?source=hash-mapping
   run_exports: {}
   size: 16614
   timestamp: 1734987842767
@@ -10197,7 +10240,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/tomli?source=project-defined-mapping
+  - pkg:pypi/tomli?source=hash-mapping
   run_exports: {}
   size: 21561
   timestamp: 1774492402955
@@ -10209,7 +10252,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/toolz?source=project-defined-mapping
+  - pkg:pypi/toolz?source=hash-mapping
   size: 52358
   timestamp: 1706112720607
 - conda: https://conda.anaconda.org/conda-forge/noarch/tqdm-4.70.0-pyh8f84b5b_0.conda
@@ -10224,7 +10267,7 @@ packages:
   - ipywidgets >=6.0
   license: MPL-2.0 and MIT
   purls:
-  - pkg:pypi/tqdm?source=project-defined-mapping
+  - pkg:pypi/tqdm?source=hash-mapping
   run_exports: {}
   size: 98184
   timestamp: 1785172528905
@@ -10237,7 +10280,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/truststore?source=project-defined-mapping
+  - pkg:pypi/truststore?source=hash-mapping
   run_exports: {}
   size: 24279
   timestamp: 1766494826559
@@ -10250,7 +10293,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/types-awscrt?source=project-defined-mapping
+  - pkg:pypi/types-awscrt?source=hash-mapping
   size: 23117
   timestamp: 1772948303783
 - conda: https://conda.anaconda.org/conda-forge/noarch/types-awscrt-0.36.2-pyhd8ed1ab_1.conda
@@ -10261,7 +10304,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/types-awscrt?source=project-defined-mapping
+  - pkg:pypi/types-awscrt?source=hash-mapping
   run_exports: {}
   size: 24998
   timestamp: 1787910276638
@@ -10272,7 +10315,7 @@ packages:
   - python >=3.10
   license: Apache-2.0 AND MIT
   purls:
-  - pkg:pypi/types-pytz?source=project-defined-mapping
+  - pkg:pypi/types-pytz?source=hash-mapping
   size: 20040
   timestamp: 1775643470173
 - conda: https://conda.anaconda.org/conda-forge/noarch/types-pytz-2026.3.1.20260727-pyhcf101f3_0.conda
@@ -10283,7 +10326,7 @@ packages:
   - python
   license: Apache-2.0 AND MIT
   purls:
-  - pkg:pypi/types-pytz?source=project-defined-mapping
+  - pkg:pypi/types-pytz?source=hash-mapping
   run_exports: {}
   size: 20618
   timestamp: 1785136222524
@@ -10294,7 +10337,7 @@ packages:
   - python >=3.10
   license: Apache-2.0 AND MIT
   purls:
-  - pkg:pypi/types-pyyaml?source=project-defined-mapping
+  - pkg:pypi/types-pyyaml?source=hash-mapping
   size: 22644
   timestamp: 1775652241720
 - conda: https://conda.anaconda.org/conda-forge/noarch/types-pyyaml-6.0.12.20260815-pyhcf101f3_0.conda
@@ -10305,7 +10348,7 @@ packages:
   - python
   license: Apache-2.0 AND MIT
   purls:
-  - pkg:pypi/types-pyyaml?source=project-defined-mapping
+  - pkg:pypi/types-pyyaml?source=hash-mapping
   run_exports: {}
   size: 27436
   timestamp: 1786859675692
@@ -10317,7 +10360,7 @@ packages:
   - types-urllib3 <1.27
   license: Apache-2.0 AND MIT
   purls:
-  - pkg:pypi/types-requests?source=project-defined-mapping
+  - pkg:pypi/types-requests?source=hash-mapping
   size: 25617
   timestamp: 1695800021194
 - conda: https://conda.anaconda.org/conda-forge/noarch/types-requests-2.33.0.20260712-pyhcf101f3_0.conda
@@ -10329,7 +10372,7 @@ packages:
   - python
   license: Apache-2.0 AND MIT
   purls:
-  - pkg:pypi/types-requests?source=project-defined-mapping
+  - pkg:pypi/types-requests?source=hash-mapping
   run_exports: {}
   size: 28368
   timestamp: 1783855743834
@@ -10343,7 +10386,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/types-s3transfer?source=project-defined-mapping
+  - pkg:pypi/types-s3transfer?source=hash-mapping
   run_exports: {}
   size: 19632
   timestamp: 1765185907530
@@ -10355,7 +10398,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/types-urllib3?source=project-defined-mapping
+  - pkg:pypi/types-urllib3?source=hash-mapping
   size: 25361
   timestamp: 1734804312762
 - conda: https://conda.anaconda.org/conda-forge/noarch/typing-extensions-4.15.0-h396c80c_0.conda
@@ -10379,6 +10422,20 @@ packages:
   run_exports: {}
   size: 94080
   timestamp: 1783002732887
+- conda: https://conda.anaconda.org/conda-forge/noarch/typing-inspection-0.4.4-pyhcf101f3_0.conda
+  sha256: 293c66b208468d186a94ff486c2ffbf67859a2bde8c88e965fc9d06c517191b2
+  md5: 880e91eac5d926568ef278e20554148e
+  depends:
+  - python >=3.10
+  - typing_extensions >=4.15.0
+  - python
+  license: MIT
+  license_family: MIT
+  purls:
+  - pkg:pypi/typing-inspection?source=hash-mapping
+  run_exports: {}
+  size: 21070
+  timestamp: 1786818918217
 - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.15.0-pyhcf101f3_0.conda
   sha256: 032271135bca55aeb156cee361c81350c6f3fb203f57d024d7e5a1fc9ef18731
   md5: 0caa1af407ecff61170c9437a808404d
@@ -10388,7 +10445,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/typing-extensions?source=project-defined-mapping
+  - pkg:pypi/typing-extensions?source=hash-mapping
   size: 51692
   timestamp: 1756220668932
 - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda
@@ -10400,7 +10457,7 @@ packages:
   license: PSF-2.0
   license_family: PSF
   purls:
-  - pkg:pypi/typing-extensions?source=project-defined-mapping
+  - pkg:pypi/typing-extensions?source=hash-mapping
   run_exports: {}
   size: 52631
   timestamp: 1783002732887
@@ -10429,7 +10486,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/urllib3?source=project-defined-mapping
+  - pkg:pypi/urllib3?source=hash-mapping
   size: 115586
   timestamp: 1761321225593
 - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.6.3-pyhd8ed1ab_0.conda
@@ -10444,7 +10501,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/urllib3?source=project-defined-mapping
+  - pkg:pypi/urllib3?source=hash-mapping
   run_exports: {}
   size: 103172
   timestamp: 1767817860341
@@ -10476,7 +10533,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/uvicorn?source=project-defined-mapping
+  - pkg:pypi/uvicorn?source=hash-mapping
   run_exports: {}
   size: 60189
   timestamp: 1787133003107
@@ -10488,7 +10545,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/wcwidth?source=project-defined-mapping
+  - pkg:pypi/wcwidth?source=hash-mapping
   run_exports: {}
   size: 33670
   timestamp: 1758622418893
@@ -10502,7 +10559,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/werkzeug?source=project-defined-mapping
+  - pkg:pypi/werkzeug?source=hash-mapping
   run_exports: {}
   size: 258232
   timestamp: 1775160081069
@@ -10518,7 +10575,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/west?source=project-defined-mapping
+  - pkg:pypi/west?source=hash-mapping
   run_exports: {}
   size: 91804
   timestamp: 1758662464752
@@ -10530,7 +10587,7 @@ packages:
   - python >=3.10
   license: MIT
   purls:
-  - pkg:pypi/wheel?source=project-defined-mapping
+  - pkg:pypi/wheel?source=hash-mapping
   size: 33491
   timestamp: 1776878563806
 - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
@@ -10542,7 +10599,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/wheel?source=project-defined-mapping
+  - pkg:pypi/wheel?source=compressed-mapping
   run_exports: {}
   size: 34528
   timestamp: 1786613220176
@@ -10555,7 +10612,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/xmltodict?source=project-defined-mapping
+  - pkg:pypi/xmltodict?source=hash-mapping
   run_exports: {}
   size: 20673
   timestamp: 1771770296472
@@ -10568,7 +10625,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/zipp?source=project-defined-mapping
+  - pkg:pypi/zipp?source=hash-mapping
   size: 24461
   timestamp: 1776131454755
 - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.0-pyhcf101f3_0.conda
@@ -10580,7 +10637,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/zipp?source=project-defined-mapping
+  - pkg:pypi/zipp?source=hash-mapping
   run_exports: {}
   size: 24190
   timestamp: 1779159948016
@@ -10644,32 +10701,18 @@ packages:
   purls: []
   size: 575840
   timestamp: 1788962291645
-- pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
-  name: paramiko
-  version: 2.9.0
-  sha256: 398a76c5f50de9a7ea6ca53c7ea4111b699dbc49cb13eeb1ae352f926639e743
+- pypi: ../vlsi/hammer
+  name: hammer-vlsi
   requires_dist:
-  - bcrypt>=3.1.3
-  - cryptography>=2.5
-  - pynacl>=1.0.1
-  - pyasn1>=0.1.7 ; extra == 'all'
-  - pynacl>=1.0.1 ; extra == 'all'
-  - bcrypt>=3.1.3 ; extra == 'all'
-  - invoke>=1.3 ; extra == 'all'
-  - gssapi>=1.4.1 ; sys_platform != 'win32' and extra == 'all'
-  - pywin32>=2.1.8 ; sys_platform == 'win32' and extra == 'all'
-  - pynacl>=1.0.1 ; extra == 'ed25519'
-  - bcrypt>=3.1.3 ; extra == 'ed25519'
-  - pyasn1>=0.1.7 ; extra == 'gssapi'
-  - gssapi>=1.4.1 ; sys_platform != 'win32' and extra == 'gssapi'
-  - pywin32>=2.1.8 ; sys_platform == 'win32' and extra == 'gssapi'
-  - invoke>=1.3 ; extra == 'invoke'
-- pypi: https://files.pythonhosted.org/packages/1d/e4/97b8add92fbec2a9890ad4777272e9a9e4d7a0ceeac42b7e1febe94f0e86/gdspy-1.4.zip
-  name: gdspy
-  version: '1.4'
-  sha256: 0ce8a159d253399ba5092692548b5b6990cbf3d1febd9117f79400cb7a5426df
-  requires_dist:
-  - numpy
+  - pyyaml>=6.0,<7.0
+  - gdspy==1.4 ; extra == 'asap7'
+  - gdstk>=0.9.0,<0.10.0 ; extra == 'asap7-gdstk'
+  - networkx>=3.0,<4.0
+  - numpy>=1.23.0,<2.0.0
+  - pydantic>=2.6.3,<3.0.0
+  - ruamel-yaml>=0.17.21,<0.18.0
+  - sphinxcontrib-mermaid>=0.8.1,<0.9.0
+  requires_python: '>=3.9,<4.0'
 - pypi: https://files.pythonhosted.org/packages/3e/d0/f301f83ac8dbe53442c5a43f6a39016f94f754d7a9815a875b65e218a307/pynacl-1.6.2-cp38-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
   name: pynacl
   version: 1.6.2
@@ -10696,6 +10739,26 @@ packages:
   - pytest ; extra == 'test'
   - astroid>=1,<2 ; python_full_version < '3' and extra == 'test'
   - astroid>=2,<4 ; python_full_version >= '3' and extra == 'test'
+- pypi: https://files.pythonhosted.org/packages/58/c5/6cf09d2513577518ed713835da51ec9cbd1b5fabf82b86a1941d938342e2/paramiko-2.9.0-py2.py3-none-any.whl
+  name: paramiko
+  version: 2.9.0
+  sha256: 398a76c5f50de9a7ea6ca53c7ea4111b699dbc49cb13eeb1ae352f926639e743
+  requires_dist:
+  - bcrypt>=3.1.3
+  - cryptography>=2.5
+  - pynacl>=1.0.1
+  - pyasn1>=0.1.7 ; extra == 'all'
+  - pynacl>=1.0.1 ; extra == 'all'
+  - bcrypt>=3.1.3 ; extra == 'all'
+  - invoke>=1.3 ; extra == 'all'
+  - gssapi>=1.4.1 ; sys_platform != 'win32' and extra == 'all'
+  - pywin32>=2.1.8 ; sys_platform == 'win32' and extra == 'all'
+  - pynacl>=1.0.1 ; extra == 'ed25519'
+  - bcrypt>=3.1.3 ; extra == 'ed25519'
+  - pyasn1>=0.1.7 ; extra == 'gssapi'
+  - gssapi>=1.4.1 ; sys_platform != 'win32' and extra == 'gssapi'
+  - pywin32>=2.1.8 ; sys_platform == 'win32' and extra == 'gssapi'
+  - invoke>=1.3 ; extra == 'invoke'
 - pypi: https://files.pythonhosted.org/packages/86/1b/f4d7425dfc6cd0e405b48ee484df6d80fb39e05f25963dbfcc2c511e8341/bcrypt-3.2.2-cp36-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl
   name: bcrypt
   version: 3.2.2
@@ -10743,18 +10806,11 @@ packages:
   - docutils>=0.14,<1 ; extra == 'dev'
   - pygments>=2.2.0,<3 ; extra == 'dev'
   requires_python: '>=3.6'
-- pypi: https://files.pythonhosted.org/packages/dd/85/8a7ffd385db1dc84295ef3101559fe7ae0f8fa39942253ca270728642dc5/hammer_vlsi-1.2.0-py3-none-any.whl
-  name: hammer-vlsi
-  version: 1.2.0
-  sha256: 7c237557d2a7c5f403474e54f9e5498758c71c24844e524a02656ac16369196d
-  requires_dist:
-  - pyyaml>=6.0,<7.0
-  - gdspy==1.4 ; extra == 'asap7'
-  - gdstk>=0.9.0,<0.10.0 ; extra == 'asap7-gdstk'
-  - numpy>=1.23.0,<2.0.0
-  - pydantic>=1.9.2,<2.0.0
-  - ruamel-yaml>=0.17.21,<0.18.0
-  requires_python: '>=3.9,<4.0'
+- pypi: https://files.pythonhosted.org/packages/ce/80/c9934d1945aad00c6aeac0777b213c3dfd581fdecfea042b4adf2ad1db26/sphinxcontrib_mermaid-0.8.1-py3-none-any.whl
+  name: sphinxcontrib-mermaid
+  version: 0.8.1
+  sha256: 15491c24ec78cf1626b1e79e797a9ce87cb7959cf38f955eb72dd5512aeb6ce9
+  requires_python: '>=3.7'
 - pypi: https://files.pythonhosted.org/packages/dd/ae/eb28ee3b6768e51cb938abcf521cb678217203f33385a2df54d3f23331c5/sure-2.0.1.tar.gz
   name: sure
   version: 2.0.1

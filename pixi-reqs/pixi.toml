@@ -116,10 +116,12 @@ types-requests = "*"
 azure-identity = "*"
 fsspec = "*"
 "ruamel.yaml" = ">=0.17.21,<0.18"
-pydantic = ">=1.9.2,<2.0.0"
+pydantic = ">=2.6.3,<3"    # what Hammer (vlsi/hammer) needs
 
 [feature.extended.pypi-dependencies]
-hammer-vlsi = { version = "==1.2.0", extras = ["asap7"] }
+# Hammer from the vlsi/hammer submodule, editable (pip install -e): edits there
+# take effect without reinstalling; the submodule commit chooses the version.
+hammer-vlsi = { path = "../vlsi/hammer", editable = true }
 sure = "*"
 pylddwrap = "*"
 fab-classic = "==1.21.0"
@@ -139,15 +141,40 @@ fnm = "*"
 riscv-tools = "==1.0.10"
 
 [environments]
-# Ordinary `pixi add` installs into the environment activated by setup.
-default = ["base", "extended", "docs", "riscv-tools"]
-base = ["default", "base"]
-extended = ["default", "base", "extended"]
-docs = ["default", "docs"]
-riscv-tools = ["default", "riscv-tools"]
-full = ["default", "base", "extended", "docs", "riscv-tools"]
-lean = ["default", "base", "docs", "riscv-tools"]
+# Every environment includes "user": the packages added at the end of this file.
+default = ["base", "extended", "docs", "riscv-tools", "user"]
+base = ["default", "base", "user"]
+extended = ["default", "base", "extended", "user"]
+docs = ["default", "docs", "user"]
+riscv-tools = ["default", "riscv-tools", "user"]
+full = ["default", "base", "extended", "docs", "riscv-tools", "user"]
+lean = ["default", "base", "docs", "riscv-tools", "user"]
 
 [dependencies]
 libnuma = ">=2.0.18,<3"
 numactl = ">=2.0.18,<3"
+
+
+# ##########################################################################################
+# ##                                                                                      ##
+# ##  ADD YOUR ADDITIONAL PACKAGES BELOW THIS BANNER                                      ##
+# ##                                                                                      ##
+# ##  All dependencies listed above are Chipyard's default dependencies.                  ##
+# ##                                                                                      ##
+# ##  Example: to add a package:                                                          ##
+# ##                                                                                      ##
+# ##    - run one of these in a shell where you have sourced Chipyard's env.sh:           ##
+# ##          pixi add <conda package name>          (a conda package)                    ##
+# ##          pixi add --pypi <PyPI package name>    (a PyPI package)                     ##
+# ##      You do not need to add the package name below manually: the                     ##
+# ##      pixi add command does it automatically.                                         ##
+# ##                                                                                      ##
+# ##    - or add the package name below manually yourself, then run: pixi install         ##
+# ##                                                                                      ##
+# ##########################################################################################
+
+# Conda packages, for example:  htop = "*"
+[feature.user.dependencies]
+
+# PyPI packages, for example:  rich = "*"
+[feature.user.pypi-dependencies]

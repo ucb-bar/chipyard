@@ -31,9 +31,14 @@ includes core generators, the toolchain, sbt precompile and CIRCT. Relative
 config paths start at the Chipyard root, even in a subdirectory.
 
 On a terminal, `./build-setup.sh` opens the form on every ordinary run.
-Press `s` to start or `q` to cancel. After a successful run, press Enter to
-save and Enter again to accept the prefilled path. Edit the path or use
-Ctrl-U to clear it and save elsewhere. Answer `n` to leave the files alone.
+Press **Shift+Enter**, **Ctrl+Enter**, **Cmd+Enter** or `s` from any row
+to confirm the form. Plain Enter acts on the current row. Press `q` to cancel.
+
+Before the build starts, the form asks **Save setup choices for future runs?**
+Press Enter or `y` to save and start, `n` to run once without saving, or
+Esc to return to the form. Press `e` to edit the destination, Ctrl-U to clear
+it and Enter to accept the path. Saved choices survive a failed build.
+There is no prompt after the build finishes.
 The default destination is the checkout's `.chipyard-setup.ini`, so changing
 a home configuration creates a copy in the checkout.
 If an environment override remains set, it still takes priority next time.
@@ -225,10 +230,13 @@ uninitialized submodules without changing their checkout state.
 
 ## Output
 
-Every task's output scrolls past at the same verbosity as before. Each line
-is prefixed with the task's name in that task's own color. On a terminal, the
-bottom rows are pinned and show what is running, for how long, and each
-task's latest line.
+Each task label uses the fixed color of its numbered setup step in both
+the scrolling output and the pinned status footer. On 256-color terminals
+the enabled steps in the form use the same colors. For example, Git
+initialization and every submodule clone share step 2's blue, toolchain
+tasks share step 3's amber, and sbt uses step 5's violet. Skipping steps
+or changing the order in which tasks start leaves these colors unchanged.
+The footer shows what is running, for how long, and each task's latest line.
 
 Each run has its own directory under `setup/logs/`. The `latest` symlink
 points to the newest run.
