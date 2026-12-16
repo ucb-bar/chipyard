@@ -1,0 +1,180 @@
+[workspace]
+authors = ["UCB-BAR <ucb_bar@berkeley.edu>"]
+channels = ["ucb-bar", "conda-forge", "litex-hub"]
+name = "chipyard"
+platforms = ["linux-64"]
+version = "0.1.0"
+requires-pixi = ">=0.82.1"
+
+[system-requirements]
+libc = { family = "glibc", version = "2.28" }
+
+[tasks]
+
+[feature.base.dependencies]
+gcc = ">=15,<16"
+gxx = ">=15,<16"
+sysroot_linux-64 = "2.34.*"
+conda-gcc-specs = "*"
+binutils = "*"
+autoconf = "*"
+coreutils = "*"
+jq = "*"
+pip = "*"
+make = "*"
+git = "*"
+ninja = "*"
+sbt = "*"
+openjdk = "20.*"
+dtc = "*"
+verilator = "==5.022"
+
+[feature.extended.dependencies]
+conda-tree = "*"
+constructor = "*"
+readline = "*"
+qemu = "*"
+rsync = "*"
+psutil = "*"
+doit = ">=0.34.0"
+gitpython = "*"
+humanfriendly = "*"
+universal-ctags = "*"
+bison = "*"
+flex = "*"
+expat = "*"
+python = ">=3.9,<3.11"
+bc = "*"
+unzip = "*"
+patch = "*"
+which = "*"
+sed = "*"
+diffutils = "*"
+bash = "*"
+gzip = "*"
+bzip2 = "*"
+perl = "*"
+tar = "*"
+file = "*"
+wget = "*"
+findutils = "*"
+lzop = "*"
+bash-completion = "*"
+ca-certificates = "*"
+mosh = "*"
+gmp = "*"
+mpfr = "*"
+mpc = "*"
+zlib = "*"
+vim = "*"
+gengetopt = "*"
+libffi = "*"
+libusb1 = "*"
+ncurses = "*"
+cmake = "*"
+graphviz = "*"
+expect = "*"
+gperf = "*"
+ccache = "*"
+west = "*"
+pyelftools = "*"
+clang-format = "*"
+clang-tools = "*"
+sty = "*"
+screen = "*"
+elfutils = "*"
+libdwarf = { version = "2.1.0.*", channel = "conda-forge" }
+libdwarf-dev = { version = "2.1.0.*", channel = "conda-forge" }
+colorama = "*"
+argcomplete = "*"
+python-graphviz = "*"
+pyparsing = "*"
+numpy = ">=1.23.0,<2.0.0"
+kiwisolver = "*"
+matplotlib-base = "*"
+pandas = "*"
+awscli = "*"
+pytest = "*"
+pytest-dependency = "*"
+pytest-mock = "*"
+moto = "*"
+mypy = "*"
+s3fs = "==0.4.2"
+aiohttp = "*"
+boto3 = "*"
+boto3-stubs = "*"
+mypy-boto3-s3 = "*"
+mypy_boto3_ec2 = "*"
+botocore-stubs = "*"
+cryptography = "<41"
+pytz = "*"
+types-pytz = "*"
+pyyaml = "*"
+types-pyyaml = "*"
+requests = "*"
+types-requests = "*"
+azure-identity = "*"
+fsspec = "*"
+"ruamel.yaml" = ">=0.17.21,<0.18"
+pydantic = ">=2.6.3,<3"    # what Hammer (vlsi/hammer) needs
+
+[feature.extended.pypi-dependencies]
+# Hammer from the vlsi/hammer submodule, editable (pip install -e): edits there
+# take effect without reinstalling; the submodule commit chooses the version.
+hammer-vlsi = { path = "../vlsi/hammer", editable = true }
+sure = "*"
+pylddwrap = "*"
+fab-classic = "==1.21.0"
+paramiko = "==2.9.0"
+bcrypt = "<4.0.0"
+
+[feature.docs.dependencies]
+sphinx = "*"
+pygments = "*"
+sphinx-autobuild = "*"
+sphinx_rtd_theme = "*"
+docutils = "*"
+requests = "*"
+fnm = "*"
+
+[feature.riscv-tools.dependencies]
+riscv-tools = "==1.0.10"
+
+[environments]
+# Every environment includes "user": the packages added at the end of this file.
+default = ["base", "extended", "docs", "riscv-tools", "user"]
+base = ["default", "base", "user"]
+extended = ["default", "base", "extended", "user"]
+docs = ["default", "docs", "user"]
+riscv-tools = ["default", "riscv-tools", "user"]
+full = ["default", "base", "extended", "docs", "riscv-tools", "user"]
+lean = ["default", "base", "docs", "riscv-tools", "user"]
+
+[dependencies]
+libnuma = ">=2.0.18,<3"
+numactl = ">=2.0.18,<3"
+
+
+# ##########################################################################################
+# ##                                                                                      ##
+# ##  ADD YOUR ADDITIONAL PACKAGES BELOW THIS BANNER                                      ##
+# ##                                                                                      ##
+# ##  All dependencies listed above are Chipyard's default dependencies.                  ##
+# ##                                                                                      ##
+# ##  Example: to add a package:                                                          ##
+# ##                                                                                      ##
+# ##    - run one of these in a shell where you have sourced Chipyard's env.sh:           ##
+# ##          pixi add <conda package name>          (a conda package)                    ##
+# ##          pixi add --pypi <PyPI package name>    (a PyPI package)                     ##
+# ##      You do not need to add the package name below manually: the                     ##
+# ##      pixi add command does it automatically.                                         ##
+# ##                                                                                      ##
+# ##    - or add the package name below manually yourself, then run: pixi install         ##
+# ##                                                                                      ##
+# ##########################################################################################
+
+# Conda packages, for example:  htop = "*"
+[feature.user.dependencies]
+
+# PyPI packages, for example:  rich = "*"
+[feature.user.pypi-dependencies]

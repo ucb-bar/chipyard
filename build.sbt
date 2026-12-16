@@ -3,13 +3,48 @@ import Tests._
 val chisel6Version = "6.7.0"
 val chisel7Version = "7.13.0"
 val chiselTestVersion = "6.0.0"
-val scalaVersionFromChisel = if (sys.env.contains("USE_CHISEL7")) "2.13.18" else "2.13.16"
+// Match Make ifdef when a disabled flag is passed as USE_CHISEL7=.
+val chisel7Enabled = sys.env.get("USE_CHISEL7").exists(_.nonEmpty)
+val scalaVersionFromChisel = if (chisel7Enabled) "2.13.18" else "2.13.16"
 
 val chisel3Version = "3.6.1"
+
+// sbt >= 1.9 refuses to compile with a Scala compiler older than the
+// scala-library its dependencies pull in (SIP-51). Several submodules pin
+// Scala 2.13.10 in their own build.sbt (icenet, constellation, bar-fetchers,
+// cva6, ibex, riscv-sodor, radiance, FireSim's midas targetutils), which
+// overrides the scalaVersion set here, while chisel 6 pulls in a newer
+// scala-library. sbt 1.8.2 never checked; this keeps that behavior (and the
+// newer library is what runs). Drop it once those pins are raised upstream.
+ThisBuild / allowUnsafeScalaLibUpgrade := true
+
+// Build pipelining: a project starts compiling once its dependencies are
+// type-checked, without waiting for their bytecode. Measured on a clean
+// pre-compile: 46s -> 38s. Projects defining macros must not export early.
+ThisBuild / usePipelining := true
+
+// Used by setup/ (build-setup.sh): writes every project's base directory and
+// project dependencies as JSON so setup can compile each project as soon as
+// the submodules it needs are cloned.
+lazy val cySetupGraph = taskKey[Unit]("Write the sbt project graph for setup/ (internal)")
 
 // This gives us a nicer handle to the root project instead of using the
 // implicit one
 lazy val chipyardRoot = Project("chipyardRoot", file("."))
+  .settings(
+    cySetupGraph := {
+      val lb = loadedBuild.value
+      val root = (ThisBuild / baseDirectory).value
+      val out = sys.env.get("CHIPYARD_SETUP_GRAPH").map(file).getOrElse(root / "target" / "setup-graph.json")
+      def q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+      val entries = lb.allProjectRefs.sortBy(_._1.project).map { case (ref, p) =>
+        val base = IO.relativize(root, p.base).getOrElse(p.base.getAbsolutePath)
+        val deps = p.dependencies.map(d => q(d.project.project)).mkString(", ")
+        s"""  ${q(ref.project)}: {"base": ${q(base)}, "deps": [$deps]}"""
+      }
+      IO.write(out, entries.mkString("{\n", ",\n", "\n}\n"))
+    }
+  )
 
 // keep chisel/firrtl specific class files, rename other conflicts
 val chiselFirrtlMergeStrategy = CustomMergeStrategy.rename { dep =>
@@ -102,8 +137,8 @@ lazy val chisel3Settings = Seq(
   addCompilerPlugin("edu.berkeley.cs" % "chisel3-plugin" % chisel3Version cross CrossVersion.full)
 )
 
-// Select Chisel 7 when USE_CHISEL7 is set in the environment; default to Chisel 6.
-lazy val chiselSettings = (if (sys.env.contains("USE_CHISEL7")) chisel7Settings else chisel6Settings) ++ Seq(
+// Select Chisel 7 for a nonempty USE_CHISEL7. Default to Chisel 6.
+lazy val chiselSettings = (if (chisel7Enabled) chisel7Settings else chisel6Settings) ++ Seq(
   libraryDependencies ++= Seq(
     "org.apache.commons" % "commons-lang3" % "3.12.0",
     "org.apache.commons" % "commons-text" % "1.9"
@@ -139,7 +174,7 @@ lazy val pmu_tilelink = (project in file("generators/pmu/tilelink"))
 // -- Rocket Chip --
 
 lazy val hardfloat = {
-  val useChisel7 = sys.env.contains("USE_CHISEL7")
+  val useChisel7 = chisel7Enabled
   var hf = freshProject("hardfloat", file("generators/hardfloat/hardfloat"))
     .settings(chiselSettings)
     .settings(commonSettings)
@@ -151,6 +186,7 @@ lazy val hardfloat = {
 }
 
 lazy val rocketMacros  = (project in rocketChipDir / "macros")
+  .settings(exportPipelining := false) // defines macros
   .settings(commonSettings)
   .settings(scalaTestSettings)
 
@@ -170,7 +206,7 @@ lazy val rocketchip = freshProject("rocketchip", rocketChipDir)
       "com.lihaoyi" %% "mainargs" % "0.5.0",
       // Chisel 7+ needs a more recent version of json4s to avoid linking errors, and json4s
       // migrated group ID at version 4.0.7.
-      if (sys.env.contains("USE_CHISEL7")) {
+      if (chisel7Enabled) {
         "io.github.json4s" %% "json4s-jackson" % "4.1.0"
       } else {
         "org.json4s" %% "json4s-jackson" % "4.0.5"
@@ -189,7 +225,7 @@ lazy val testchipip = withInitCheck(freshProject("testchipip", file("generators/
   .settings(commonSettings)
 
 lazy val chipyard = {
-  val useChisel7 = sys.env.contains("USE_CHISEL7")
+  val useChisel7 = chisel7Enabled
   // Base chipyard project with always-on dependencies
   // Use explicit Project(...) so the project id remains 'chipyard'
   val baseProjects: Seq[ProjectReference] =
@@ -239,7 +275,7 @@ lazy val chipyard = {
     })
     .settings(dspExcludeSettings: _*)
 
-  // Optional modules discovered via initialized submodules (no env or manifest)
+  // Optional modules whose Chipyard-facing sources are compiled into this project
   val optionalModules: Seq[(String, ProjectReference)] = Seq(
     // Generators with Chipyard-facing glue compiled from their repos
     "cva6" -> cva6,
@@ -258,9 +294,14 @@ lazy val chipyard = {
     "fft-generator" -> fft_generator
   )
 
-  // Discover optional modules if their submodule is initialized
+  // Setup loads sbt before clones finish. Later builds use the last successful
+  // selection, even when empty. Fall back to .git discovery for older checkouts.
+  val selectionFile = file(".cy/sbt-generators")
+  val selectedGenerators = sys.env.get("CHIPYARD_SBT_GENERATORS")
+    .orElse(if (selectionFile.isFile) Some(IO.read(selectionFile)) else None)
+    .map(_.split(",").map(_.trim).filter(_.nonEmpty).toSet)
   val discovered = optionalModules.filter { case (dir, _) =>
-    file(s"generators/$dir/.git").exists
+    selectedGenerators.map(_.contains(dir)).getOrElse(file(s"generators/$dir/.git").exists)
   }
 
   // Wire in project dependencies only for discovered modules
@@ -275,7 +316,7 @@ lazy val chipyard = {
       discovered.map { case (dir, _) =>
         // Resolve from repo root so paths are correct regardless of project base
         (ThisBuild / baseDirectory).value / s"generators/$dir/chipyard"
-      }.filter(_.exists)
+      }.filter(d => selectedGenerators.isDefined || d.exists)
   )
 
   cy
@@ -424,10 +465,12 @@ lazy val tapeout = (project in file("./tools/tapeout/"))
   .settings(libraryDependencies ++= Seq("com.typesafe.play" %% "play-json" % "2.9.2"))
 
 lazy val fixedpoint = freshProject("fixedpoint", file("./tools/fixedpoint"))
+  .settings(exportPipelining := false) // defines macros
   .settings(chiselSettings)
   .settings(commonSettings)
 
 lazy val dsptools = freshProject("dsptools", file("./tools/dsptools"))
+  .settings(exportPipelining := false) // defines macros
   .dependsOn(fixedpoint)
   .settings(
     chiselSettings,

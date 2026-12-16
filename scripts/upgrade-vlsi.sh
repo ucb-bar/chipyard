@@ -2,7 +2,7 @@
 
 # This script updates Hammer and plugins.
 # ./scripts/upgrade-vlsi.sh <pattern(s)> will upgrade plugins matching the pattern list.
-# ./scripts/upgrade-vlsi.sh will upgrade all plugins and bump hammer-vlsi to the latest released version. Only do this upon a new Hammer release.
+# ./scripts/upgrade-vlsi.sh will upgrade Hammer (vlsi/hammer) and all plugins to their latest commits.
 
 # exit script if any command fails
 set -e
@@ -10,10 +10,10 @@ set -o pipefail
 # except for grep in the pipe
 clgrep() { grep $@ || test $? = 1; }
 
-# exit script if not in Chipyard conda env
-if [[ `basename $CONDA_PREFIX` != .conda-env ]]; then
-    echo 'ERROR: Chipyard conda env not activated. Please source env.sh and run this script again.'
-    exit
+# Require an activated Chipyard environment (Pixi or legacy Conda).
+if [[ "${PIXI_WORKSPACE_NAME:-}" != chipyard && "${CONDA_PREFIX##*/}" != .conda-env ]]; then
+    echo 'ERROR: Chipyard environment not activated. Please source env.sh and run this script again.'
+    exit 1
 fi
 
 # Get hammer submodules
@@ -25,8 +25,6 @@ if [ $# -gt 0 ]; then
     package_list=($(git ls-files --stage | grep 160000 | clgrep ${patterns[@]} | awk '$4 ~/vlsi\/hammer.*/ {print $4}'))
 else
     package_list=($(git ls-files --stage | grep 160000 | awk '$4 ~/vlsi\/hammer.*/ {print $4}'))
-    # Also upgrade hammer-vlsi.
-    pip install hammer-vlsi --upgrade
 fi
 
 # exit if requested package not found (case of an unmatched pattern in a list is not handled)
@@ -43,5 +41,11 @@ for p in ${package_list[@]}; do
     git pull
     cd - > /dev/null
     git add ${p}
-    pip install -e ${p} --upgrade
+    if [ "${p}" = vlsi/hammer ]; then
+        # Installed editable by Pixi (pixi-reqs/pixi.toml): new sources are live
+        # already; this picks up changed dependencies and updates the lock file.
+        pixi install --manifest-path pixi-reqs/pixi.toml
+    else
+        pip install -e ${p} --upgrade
+    fi
 done

@@ -1,0 +1,38 @@
+{
+  "name": "chipyard-tools",
+  "displayName": "Chipyard Tools",
+  "description": "Trace generated SystemVerilog to Chisel and browse pinned, uninitialized submodules read-only.",
+  "publisher": "chipyard",
+  "version": "0.1.0",
+  "license": "BSD-3-Clause",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished", "onFileSystem:chipyard-ref"],
+  "scripts": { "test": "node --test test.js", "package": "python3 package.py" },
+  "contributes": {
+    "commands": [
+      { "command": "chipyard.traceChisel", "category": "Chipyard", "title": "Go to Chisel Source" },
+      { "command": "chipyard.browse", "category": "Chipyard", "title": "Browse Uninitialized Submodules" },
+      { "command": "chipyard.refresh", "category": "Chipyard", "title": "Refresh Submodules", "icon": "$(refresh)" }
+    ],
+    "views": {
+      "explorer": [
+        { "id": "chipyard.references", "name": "Chipyard Submodules", "when": "chipyard.active", "visibility": "collapsed" }
+      ]
+    },
+    "viewsWelcome": [
+      { "view": "chipyard.references", "contents": "No uninitialized submodules at HEAD.\n[Refresh](command:chipyard.refresh)" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "chipyard.traceChisel", "when": "chipyard.active && resourceExtname =~ /\\.(svh?|vh?)$/i", "group": "navigation@5" }
+      ],
+      "view/title": [
+        { "command": "chipyard.refresh", "when": "view == chipyard.references", "group": "navigation" }
+      ]
+    }
+  }
+}

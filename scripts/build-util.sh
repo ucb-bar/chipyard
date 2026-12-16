@@ -3,7 +3,8 @@
 
 [ -n "${SRCDIR}" ] || exit 1
 
-# Scale number of parallel make jobs by hardware thread count
+# Scale number of parallel make jobs by hardware thread count, unless setup/
+# hands us a shared jobserver (CY_JOBSERVER), which already sets MAKEFLAGS.
 ncpu="${NPROC:-$(getconf _NPROCESSORS_ONLN || # GNU
     getconf NPROCESSORS_ONLN || # *BSD, Solaris
     nproc --all || # Linux
@@ -11,7 +12,7 @@ ncpu="${NPROC:-$(getconf _NPROCESSORS_ONLN || # GNU
     :)}" 2>/dev/null
 case ${ncpu} in
 ''|*[!0-9]*) ;; # Ignore non-integer values
-*) export MAKEFLAGS="-j ${ncpu} ${MAKEFLAGS}" ;;
+*) [ -n "${CY_JOBSERVER:-}" ] || export MAKEFLAGS="-j ${ncpu} ${MAKEFLAGS}" ;;
 esac
 
 # Allow user to override MAKE
@@ -26,6 +27,9 @@ module_prepare() ( # <submodule> [ignored-submodule..]
 
     dir="${SRCDIR}/${name}"
     echo "=>  Starting ${name} build"
+    if [ -n "${CY_SKIP_SUBMODULE_INIT:-}" ]; then
+        return 0
+    fi
     echo "==>  Initializing ${name} submodule"
     if [ $# -gt 0 ] ; then
 	(set -x; git submodule update --init "${dir}")

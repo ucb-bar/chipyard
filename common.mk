@@ -45,7 +45,8 @@ HELP_COMPILATION_VARIABLES += \
 "   ENABLE_YOSYS_FLOW         = if set, add compilation flags to enable the vlsi flow for yosys(tutorial flow)" \
 "   EXTRA_CHISEL_OPTIONS      = additional options to pass to the Chisel compiler" \
 "   MFC_BASE_LOWERING_OPTIONS = override lowering options to pass to the MLIR FIRRTL compiler" \
-"   ASPECTS                   = comma separated list of Chisel aspect flows to run (e.x. chipyard.upf.ChipTopUPFAspect)"
+"   ASPECTS                   = comma separated list of Chisel aspect flows to run (e.x. chipyard.upf.ChipTopUPFAspect)" \
+"   BUILD_HISTORY             = 1 (default): keep each past build in <build dir>.history/<time generated>/ when it is regenerated; 0: overwrite"
 
 EXTRA_GENERATOR_REQS ?=
 EXTRA_SIM_CXXFLAGS   ?=
@@ -135,7 +136,7 @@ $(build_dir):
 #########################################################################################
 # compile scala jars
 #########################################################################################
-$(GENERATOR_CLASSPATH) &: $(CHIPYARD_SCALA_SOURCES) $(SCALA_BUILDTOOL_DEPS) $(CHIPYARD_VLOG_SOURCES)
+$(GENERATOR_CLASSPATH) &: $(CHIPYARD_SCALA_SOURCES) $(SCALA_BUILDTOOL_DEPS) $(CHIPYARD_VLOG_SOURCES) $(wildcard $(base_dir)/.cy/sbt-generators)
 	mkdir -p $(dir $@)
 	$(call run_sbt_assembly,$(SBT_PROJECT),$(GENERATOR_CLASSPATH))
 
@@ -148,7 +149,15 @@ $(TAPEOUT_CLASSPATH) &: $(TAPEOUT_SCALA_SOURCES) $(SCALA_BUILDTOOL_DEPS) $(TAPEO
 # verilog generation pipeline
 #########################################################################################
 # AG: must re-elaborate if cva6 sources have changed... otherwise just run firrtl compile
+# Past builds are kept, not overwritten: just before the generator replaces a
+# finished build, scripts/build-history.py copies its collateral and simulator
+# to $(build_dir).history/<when it was generated>/; after generating, it stamps
+# the new build with .build-info.json. BUILD_HISTORY=0 turns this off.
+BUILD_HISTORY ?= 1
+build_history = $(if $(filter 1,$(BUILD_HISTORY)),python3 $(base_dir)/scripts/build-history.py $(1),true)
+
 $(FIRRTL_FILE) $(ANNO_FILE) $(CHISEL_LOG_FILE) &: $(GENERATOR_CLASSPATH) $(EXTRA_GENERATOR_REQS)
+	$(call build_history,save --build-dir $(build_dir) $(addprefix --sim=,$(sim) $(sim_debug)))
 	mkdir -p $(build_dir)
 	(set -o pipefail && $(call run_jar_scala_main,$(GENERATOR_CLASSPATH),$(GENERATOR_PACKAGE).Generator,\
 		--target-dir $(build_dir) \
@@ -157,6 +166,8 @@ $(FIRRTL_FILE) $(ANNO_FILE) $(CHISEL_LOG_FILE) &: $(GENERATOR_CLASSPATH) $(EXTRA
 		--legacy-configs $(CONFIG_PACKAGE):$(CONFIG) \
 		$(ASPECT_ARGS) \
 		$(EXTRA_CHISEL_OPTIONS)) | tee $(CHISEL_LOG_FILE))
+	$(call build_history,stamp --build-dir $(build_dir) --base-dir $(base_dir) --config $(CONFIG) \
+		--long-name $(long_name) --goals "$(MAKECMDGOALS)")
 
 define mfc_extra_anno_contents
 [

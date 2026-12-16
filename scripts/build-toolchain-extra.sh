@@ -24,11 +24,17 @@ usage() {
     echo "Options"
     echo "   --prefix -p PREFIX    : Install destination."
     echo "   --clean-after-install : Run make clean in calls to module_make and module_build"
+    echo "   --only COMPONENT      : Build only COMPONENT (repeatable; see --list-components)"
+    echo "   --no-init             : Do not initialize submodules (they must already be checked out)"
+    echo "   --list-components     : Print each component, the submodules it builds from and the"
+    echo "                           components it needs installed first, then exit (read by setup/)"
     echo "   --help -h             : Display this message"
     exit "$1"
 }
 
 TOOLCHAIN="riscv-tools"
+ONLY_COMPONENTS=()
+LIST_COMPONENTS=""
 CLEANAFTERINSTALL=""
 RISCV=""
 FORCE=false
@@ -44,6 +50,14 @@ do
             RISCV=$(realpath $1) ;;
         --clean-after-install )
             CLEANAFTERINSTALL="true" ;;
+        --only )
+            shift
+            ONLY_COMPONENTS+=("$1") ;;  # checked once the components are declared below
+        --list-components )
+            LIST_COMPONENTS=1 ;;
+        --no-init )
+            # read by module_prepare in build-util.sh
+            export CY_SKIP_SUBMODULE_INIT=1 ;;
         riscv-tools )
             TOOLCHAIN=$1 ;;
         * )
@@ -53,13 +67,13 @@ do
     shift
 done
 
-if [ -z "$RISCV" ] ; then
+if [ -z "$RISCV" ] && [ -z "$LIST_COMPONENTS" ] ; then
     error "ERROR: Prefix not given. If conda is sourced, do you mean $CONDA_PREFIX/$TOOLCHAIN?"
 fi
 
 XLEN=64
 
-echo "Installing extra toolchain utilities/tests to $RISCV"
+[ -n "$LIST_COMPONENTS" ] || echo "Installing extra toolchain utilities/tests to $RISCV"
 
 # install risc-v tools
 export RISCV="$RISCV"
@@ -70,6 +84,36 @@ SRCDIR="$(pwd)/toolchains/${TOOLCHAIN}"
 [ -d "${SRCDIR}" ] || die "unsupported toolchain: ${TOOLCHAIN}"
 . ./scripts/build-util.sh
 
+# component NAME --src SUBMODULE... [--after COMPONENT...]
+#   Declares a component built by build_NAME (dashes become underscores), the
+#   superproject submodules it builds from, and the components that must be
+#   installed before it. Components build in declaration order; setup/ reads
+#   these declarations (--list-components) to start each one as soon as its
+#   submodules are cloned. Adding a component = a declaration + its function.
+ALL_COMPONENTS=()
+COMPONENT_DECLS=()
+component() {
+    local name=$1 mode="" src="" after=""
+    shift
+    for arg in "$@"; do
+        case $arg in
+            --src | --after ) mode=$arg ;;
+            * ) if [ "$mode" = --src ]; then src="${src:+$src,}$arg"; else after="${after:+$after,}$arg"; fi ;;
+        esac
+    done
+    ALL_COMPONENTS+=("$name")
+    COMPONENT_DECLS+=("$name	$src	$after")
+}
+
+# submodule_init PATH...: initialize superproject submodules unless --no-init
+submodule_init() {
+    if [ -z "${CY_SKIP_SUBMODULE_INIT:-}" ]; then
+        git submodule update --init "$@"
+    fi
+}
+
+component spike --src toolchains/riscv-tools/riscv-isa-sim
+build_spike() {
 echo '==>  Installing Spike'
 # disable boost explicitly for https://github.com/riscv-software-src/riscv-isa-sim/issues/834
 # since we don't have it in our requirements
@@ -81,10 +125,16 @@ CLEANAFTERINSTALL=""
 module_make riscv-isa-sim libfesvr.a
 cp -p "${SRCDIR}/riscv-isa-sim/build/libfesvr.a" "${RISCV}/lib/"
 CLEANAFTERINSTALL=$OLDCLEANAFTERINSTALL
+}
 
+component pk --src toolchains/riscv-tools/riscv-pk
+build_pk() {
 echo '==>  Installing Proxy Kernel'
 CC= CXX= module_all riscv-pk --prefix="${RISCV}" --host=riscv${XLEN}-unknown-elf --with-arch=rv64gc_zifencei
+}
 
+component riscv-tests --src toolchains/riscv-tools/riscv-tests
+build_riscv_tests() {
 echo '==>  Installing RISC-V tests'
 # to be compatible with multi-lib toolchain
 RISCV_TESTS_BASE_BMARKS="median qsort rsort towers vvadd memcpy multiply mm dhrystone spmv mt-vvadd mt-matmul mt-memcpy pmp"
@@ -130,48 +180,85 @@ module_run riscv-tests "${MAKE}" -C build/benchmarks -f "${RISCV_TESTS_SOURCE_DI
     RISCV_GCC_OPTS="${RISCV_TESTS_GCC_COMMON} -march=rv${XLEN}gcv" \
     ${RISCV_TESTS_VECTOR_TARGETS}
 install -p -m 644 "${RISCV_TESTS_BUILD_DIR}"/*.riscv "${RISCV_TESTS_INSTALL_DIR}"
+}
 
+component espresso --src generators/constellation
+build_espresso() {
 echo '==> Installing espresso logic minimizer'
 (
     cd $RDIR
-    git submodule update --init --checkout generators/constellation
+    submodule_init --checkout generators/constellation
     cd generators/constellation
     scripts/install-espresso.sh $RISCV
 )
+}
 
 # Common tools (not in any particular toolchain dir)
 
+component libgloss --src toolchains/libgloss
+build_libgloss() {
 echo '==>  Installing libgloss'
+cd $RDIR
 CC= CXX= SRCDIR="$(pwd)/toolchains" module_all libgloss --prefix="${RISCV}/riscv${XLEN}-unknown-elf" --host=riscv${XLEN}-unknown-elf --enable-multilib=yes
+}
 
+component libgemmini --src generators/gemmini --after spike
+build_libgemmini() {
 cd $RDIR
 if [ $TOOLCHAIN == "riscv-tools" ]; then
     echo '==> Installing gemmini spike extensions'
-    git submodule update --init generators/gemmini
+    submodule_init generators/gemmini
     cd generators/gemmini
     git submodule update --init software/libgemmini
     make -C $RDIR/generators/gemmini/software/libgemmini install
 fi
+}
 
+component dramsim2 --src tools/DRAMSim2
+build_dramsim2() {
 echo '==>  Installing DRAMSim2 Shared Library'
 cd $RDIR
-git submodule update --init tools/DRAMSim2
+submodule_init tools/DRAMSim2
 cd tools/DRAMSim2
 make clean
 make libdramsim.so
 cp libdramsim.so $RISCV/lib/
+}
 
+component uart-tsi --src generators/testchipip --after spike  # fesvr headers
+build_uart_tsi() {
 echo '==>  Installing uart_tsi bringup utility'
 cd $RDIR
-git submodule update --init generators/testchipip
+submodule_init generators/testchipip
 cd generators/testchipip/uart_tsi
 make
 cp uart_tsi $RISCV/bin
+}
 
+component spike-devices --src toolchains/riscv-tools/riscv-spike-devices --after spike
+build_spike_devices() {
 echo '==>  Installing spike-devices'
 cd $RDIR
-git submodule update --init toolchains/riscv-tools/riscv-spike-devices
+submodule_init toolchains/riscv-tools/riscv-spike-devices
 cd toolchains/riscv-tools/riscv-spike-devices
 make install
+}
+
+if [ -n "$LIST_COMPONENTS" ]; then
+    printf '%s\n' "${COMPONENT_DECLS[@]}"
+    exit 0
+fi
+for component in "${ONLY_COMPONENTS[@]}"; do
+    [[ " ${ALL_COMPONENTS[*]} " == *" $component "* ]] || { error "unknown component $component"; usage 1; }
+done
+
+# Components run in declaration order.
+[ ${#ONLY_COMPONENTS[@]} -gt 0 ] || ONLY_COMPONENTS=("${ALL_COMPONENTS[@]}")
+for component in "${ALL_COMPONENTS[@]}"; do
+    if [[ " ${ONLY_COMPONENTS[*]} " == *" $component "* ]]; then
+        cd "$RDIR"
+        "build_${component//-/_}"
+    fi
+done
 
 echo "Extra Toolchain Utilities/Tests Build Complete!"

@@ -29,6 +29,7 @@ HELP_COMPILATION_VARIABLES = \
 "   SBT               = if overridden, used to invoke sbt (default is to invoke sbt by sbt-launch.jar)" \
 "   FIRTOOL_BIN       = path to CIRCT firtool (default: 'firtool' in PATH)" \
 "   USE_CHISEL7       = EXPERIMENTAL: set to '1' to build with Chisel 7" \
+"   FIRESIM_USE_CIRCT = EXPERIMENTAL: set to '1' to request CIRCT for FireSim (cy default: on)"
 
 HELP_PROJECT_VARIABLES = \
 "   SUB_PROJECT            = use the specific subproject default variables [$(SUB_PROJECT)]" \

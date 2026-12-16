@@ -13,6 +13,23 @@
 
 To get started using Chipyard, see the documentation on the Chipyard documentation site: https://chipyard.readthedocs.io/
 
+### VS Code Quick Open
+
+Open the Chipyard root in VS Code (`code .`).
+Press **Cmd+P** on macOS or **Ctrl+P** on Linux and Windows, then type `RocketConfigs.scala`.
+
+With **Search: Use Ignore Files** enabled (the default), Quick Open and text search use [`.ignore`](.ignore) to skip FireMarshal's Linux and Buildroot trees and FireSim's AWS FPGA dependencies.
+The same file keeps simulator outputs searchable even when Git ignores them.
+For example, after building a Verilator simulation, try `TestHarness.sv` in Quick Open.
+These rules also apply to command-line ripgrep.
+
+If you prefer to keep `search.useIgnoreFiles` off, VS Code bypasses both `.ignore` and `.gitignore`.
+To skip the same dependencies, add the three exclusion paths from `.ignore` (without leading or trailing slashes) and `pixi-reqs/.pixi/{cache,envs}` to your workspace's `search.exclude` settings.
+
+The optional [Chipyard Tools extension](setup/vscode/README.md) adds **Go to Chisel Source**
+for CIRCT-generated Verilog and a read-only **Chipyard Submodules** Explorer view
+for browsing uninitialized repositories at their pinned revisions.
+
 ## What is Chipyard
 
 Chipyard is an open source framework for agile development of Chisel-based systems-on-chip.

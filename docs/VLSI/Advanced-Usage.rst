@@ -5,11 +5,11 @@ Advanced Usage
 
 Hammer Development and Upgrades
 -------------------------------
-If you need to develop Hammer within Chipyard or use a version of Hammer beyond the latest PyPI release, clone the `Hammer repository <https://github.com/ucb-bar/hammer>`__ somewhere else on your disk. Then:
+Hammer is the ``vlsi/hammer`` submodule, pinned to a commit of its default branch. Setup installs it into the Pixi environment in editable mode (the equivalent of ``pip install -e vlsi/hammer``, declared in ``pixi-reqs/pixi.toml``), so edits to ``vlsi/hammer`` take effect without reinstalling. Do not ``pip install`` Hammer yourself: the next ``pixi install`` would replace it.
 
-.. code-block:: shell
+To use another Hammer commit, check it out in ``vlsi/hammer``. If its dependencies changed, run ``pixi install --manifest-path pixi-reqs/pixi.toml`` to update the environment and lock file.
 
-    pip install -e <path/to/hammer>
+Hammer's ASAP7 technology needs ``gdstk`` or ``gdspy`` (Hammer's ``asap7`` extra), which the Chipyard environment does not include. Install one before using ASAP7, for example ``pixi add --pypi gdstk``.
 
 To bump specific plugins to their latest commits and install them, you can use the upgrade script from the Chipyard root directory, with arguments for match patterns for the plugin names:
 
@@ -17,7 +17,7 @@ To bump specific plugins to their latest commits and install them, you can use t
 
     ./scripts/upgrade-vlsi.sh <pattern(s)>
 
-If you would like to upgrade your Hammer installation to the latest PyPI release and bump all of your plugins at once, run the above script without arguments. WARNING: this may pull in plugin changes that are newer than the latest Hammer release and cause incompatibility issues.
+To bump Hammer and all of your plugins to their latest commits at once, run the above script without arguments.
 
 Alternative RTL Flows
 ---------------------
