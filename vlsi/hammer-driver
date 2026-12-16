@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 
-from hammer.vlsi import CLIDriver, HammerTool, HammerDriver, HammerToolHookAction, HammerPlaceAndRouteTool
-from hammer.utils import get_or_else, optional_map
-import hammer.tech as hammer_tech
-
-from pathlib import Path
-from typing import Dict, Callable, Optional, List
-from decimal import Decimal, ROUND_CEILING
-from types import SimpleNamespace
-
-from hammer.technology.sky130 import SKY130Tech
-from hammer.technology.sky130.lvs_compat import compatibility_enabled
-from hammer.technology.sky130.io_plan import load_plan, PlanningContext, POR_RIGHT_INSET
-
 import json
 import os
+from decimal import Decimal, ROUND_CEILING
+from pathlib import Path
+from types import SimpleNamespace
+from typing import List
+
+import hammer.tech as hammer_tech
+from hammer.technology.sky130.io_plan import load_plan, PlanningContext, POR_RIGHT_INSET
+from hammer.technology.sky130.power import SIMPLE_POR_POWER, repair_io_power
+from hammer.utils import get_or_else, optional_map
+from hammer.vlsi import CLIDriver, HammerTool, HammerToolHookAction, HammerPlaceAndRouteTool
+
+
 PERSISTENT_CHIPTOP_IO_NETS = ("VDDIO", "VDD", "VDDA", "VSS") # from nets surfaced in the power plan - see sky130.cpf
 
 
@@ -780,345 +779,8 @@ if {[get_db $por_obj .place_status] ne "fixed"} {
 
 
 def route_por_power(x: HammerTool) -> bool:
-    if not use_io_cells(x):
-        return True
-    x.append(r'''
-########################################################################
-# Route simple_por PG pins.
-#
-# Must run after:
-#   - the PoR has been placed and fixed
-#   - the IO ring/fillers have been created
-#   - the VDD/VSS power rings have been created
-#
-# All coordinates below are relative to the placed PoR origin and
-# reproduce the routing in ofo-hv-routing.def.
-########################################################################
-
-set por_inst "por"
-
-set por_objs [get_db insts $por_inst]
-if {[llength $por_objs] != 1} {
-    error [format \
-        "Expected exactly one PoR instance named '%s'; found %d" \
-        $por_inst [llength $por_objs]]
-}
-
-set por_obj [lindex $por_objs 0]
-
-if {[get_db $por_obj .place_status] ne "fixed"} {
-    error "PoR instance '$por_inst' must be fixed before power routing"
-}
-
-if {[get_db $por_obj .orient] ne "mx"} {
-    error [format \
-        "PoR instance '%s' must have mx orientation; found '%s'" \
-        $por_inst [get_db $por_obj .orient]]
-}
-
-lassign [lindex [get_db $por_obj .location] 0] por_x por_y
-
-puts [format \
-    "route_por_power: PoR origin={%.3f %.3f}" \
-    $por_x $por_y]
-
-
-########################################################################
-# Logical PG attachment
-#
-# These are safe to retain even when the same associations are expressed
-# by CPF, because they make the intended macro-pin mapping explicit.
-########################################################################
-
-connect_global_net VDDIO \
-    -type pg_pin \
-    -pin_base_name vdd3v3 \
-    -single_inst $por_inst \
-    -override \
-    -verbose
-
-connect_global_net VDD \
-    -type pg_pin \
-    -pin_base_name vdd1v8 \
-    -single_inst $por_inst \
-    -override \
-    -verbose
-
-connect_global_net VSS \
-    -type pg_pin \
-    -pin_base_name vss3v3 \
-    -single_inst $por_inst \
-    -override \
-    -verbose
-
-connect_global_net VSS \
-    -type pg_pin \
-    -pin_base_name vss1v8 \
-    -single_inst $por_inst \
-    -override \
-    -verbose
-
-
-########################################################################
-# Create a fixed SPECIALNET wire segment.
-########################################################################
-
-proc por_create_shape {net layer width x1 y1 x2 y2} {
-    puts [format \
-        "route_por_power: %-5s %-4s width=%.3f {%8.3f %8.3f} -> {%8.3f %8.3f}" \
-        $net $layer $width $x1 $y1 $x2 $y2]
-
-    return [create_shape \
-        -net $net \
-        -layer $layer \
-        -path_segment [list $x1 $y1 $x2 $y2] \
-        -width $width \
-        -status FIXED]
-}
-
-
-########################################################################
-# Add vias only between local wires belonging to one net.
-#
-# The area includes:
-#   - the newly created PoR route
-#   - the existing filler bus or power ring
-#
-# Selecting a local area avoids adding vias throughout the entire chip.
-########################################################################
-
-proc por_add_local_vias {
-    net bottom_layer top_layer llx lly urx ury
-} {
-    set area [list $llx $lly $urx $ury]
-
-    set local_wires [get_obj_in_area \
-        -obj_type special_wire \
-        -areas $area \
-        -layers [list $bottom_layer $top_layer]]
-
-    if {[llength $local_wires] == 0} {
-        error [format \
-            "No special wires found for %s in area %s on {%s %s}" \
-            $net $area $bottom_layer $top_layer]
-    }
-
-    set net_wires [get_db $local_wires \
-        -if ".net.name == $net"]
-
-    if {[llength $net_wires] < 2} {
-        error [format \
-            "Expected at least two %s special wires in area %s on {%s %s}; found %d" \
-            $net $area $bottom_layer $top_layer \
-            [llength $net_wires]]
-    }
-
-    deselect_obj -all
-    select_obj $net_wires
-
-    update_power_vias \
-        -add_vias true \
-        -between_selected_wires true \
-        -bottom_layer $bottom_layer \
-        -top_layer $top_layer \
-        -orthogonal_only false
-
-    deselect_obj -all
-}
-
-
-########################################################################
-# VDDIO: por/vdd3v3
-#
-# PoR pin is met4.
-#
-# The short met4 segment touches the macro pin. It drops to a vertical
-# met3 trunk, which reaches the VDDIO met4 bus in the 20 um IO filler.
-#
-# Old absolute DEF geometry:
-#   met3: x=3277.200, y=175.565..247.835, width=1.000
-#   met4: y=247.035, x=3277.370..3282.005, width=1.600
-########################################################################
-
-set vddio_m3_x  [expr {$por_x - 4.440}]
-set vddio_m3_y0 [expr {$por_y - 70.395}]
-set vddio_m3_y1 [expr {$por_y +  1.875}]
-
-set vddio_m4_x0 [expr {$por_x - 4.270}]
-set vddio_m4_x1 [expr {$por_x + 0.365}]
-set vddio_m4_y  [expr {$por_y + 1.075}]
-
-por_create_shape \
-    VDDIO met3 1.000 \
-    $vddio_m3_x $vddio_m3_y0 \
-    $vddio_m3_x $vddio_m3_y1
-
-por_create_shape \
-    VDDIO met4 1.600 \
-    $vddio_m4_x0 $vddio_m4_y \
-    $vddio_m4_x1 $vddio_m4_y
-
-por_add_local_vias \
-    VDDIO met3 met4 \
-    [expr {$por_x - 5.500}] \
-    [expr {$por_y - 71.500}] \
-    [expr {$por_x + 1.500}] \
-    [expr {$por_y +  3.000}]
-
-
-########################################################################
-# VSS 3.3 V: por/vss3v3
-#
-# PoR pin is met4.
-#
-# The short met4 segment touches the wide macro pin. It drops to met3
-# and reaches the VSS met4 bus in the same 20 um IO filler.
-#
-# Old absolute DEF geometry:
-#   met3: x=3275.460, y=169.515..250.975, width=1.000
-#   met4: y=250.175, x=3274.960..3283.250, width=1.600
-########################################################################
-
-set vss33_m3_x  [expr {$por_x - 6.180}]
-set vss33_m3_y0 [expr {$por_y - 76.445}]
-set vss33_m3_y1 [expr {$por_y +  5.015}]
-
-set vss33_m4_x0 [expr {$por_x - 6.680}]
-set vss33_m4_x1 [expr {$por_x + 1.610}]
-set vss33_m4_y  [expr {$por_y + 4.215}]
-
-por_create_shape \
-    VSS met3 1.000 \
-    $vss33_m3_x $vss33_m3_y0 \
-    $vss33_m3_x $vss33_m3_y1
-
-por_create_shape \
-    VSS met4 1.600 \
-    $vss33_m4_x0 $vss33_m4_y \
-    $vss33_m4_x1 $vss33_m4_y
-
-por_add_local_vias \
-    VSS met3 met4 \
-    [expr {$por_x - 7.500}] \
-    [expr {$por_y - 77.500}] \
-    [expr {$por_x + 2.500}] \
-    [expr {$por_y +  6.000}]
-
-
-########################################################################
-# VDD 1.8 V: por/vdd1v8
-#
-# The pin is on met4 near the right side of the PoR. A vertical met4
-# block wire reaches the met5 VDD ring directly below it.
-#
-# Old absolute DEF geometry:
-#   met4: x=3336.595, y=215.965..247.020, width=1.890
-#   met4/met5 via near y=222.465
-########################################################################
-
-set vdd18_m4_x  [expr {$por_x + 54.955}]
-set vdd18_m4_y0 [expr {$por_y - 29.995}]
-set vdd18_m4_y1 [expr {$por_y +  1.060}]
-
-por_create_shape \
-    VDD met4 1.890 \
-    $vdd18_m4_x $vdd18_m4_y0 \
-    $vdd18_m4_x $vdd18_m4_y1
-
-por_add_local_vias \
-    VDD met4 met5 \
-    [expr {$por_x + 53.000}] \
-    [expr {$por_y - 31.000}] \
-    [expr {$por_x + 57.500}] \
-    [expr {$por_y +  2.000}]
-
-
-########################################################################
-# VSS 1.8 V: por/vss1v8
-#
-# The macro pin is on met1 and projects slightly below the nominal
-# macro boundary after mx reflection.
-#
-# The old DEF used:
-#   - a short met1 segment out of the pin
-#   - a met2 vertical segment
-#   - custom elongated M2/M3, M3/M4, and M4/M5 via pillars
-#
-# Here we build equivalent overlapping metal columns and let Innovus
-# generate legal via arrays between them.
-########################################################################
-
-set vss18_x      [expr {$por_x - 1.240}]
-set vss18_y0     [expr {$por_y - 13.995}]
-set vss18_y1     [expr {$por_y -  1.030}]
-
-set vss18_m1_x0  [expr {$por_x - 1.540}]
-set vss18_m1_x1  [expr {$por_x + 0.290}]
-set vss18_m1_y   [expr {$por_y - 1.375}]
-
-# Short met1 access from the vss1v8 macro pin.
-por_create_shape \
-    VSS met1 0.690 \
-    $vss18_m1_x0 $vss18_m1_y \
-    $vss18_m1_x1 $vss18_m1_y
-
-# Vertical stacked-metal pillar into the VSS ring.
-por_create_shape \
-    VSS met2 0.600 \
-    $vss18_x $vss18_y0 \
-    $vss18_x $vss18_y1
-
-por_create_shape \
-    VSS met3 0.600 \
-    $vss18_x $vss18_y0 \
-    $vss18_x $vss18_y1
-
-por_create_shape \
-    VSS met4 1.420 \
-    $vss18_x $vss18_y0 \
-    $vss18_x $vss18_y1
-
-por_create_shape \
-    VSS met5 1.420 \
-    $vss18_x $vss18_y0 \
-    $vss18_x $vss18_y1
-
-set vss18_area_llx [expr {$por_x - 2.500}]
-set vss18_area_lly [expr {$por_y - 15.000}]
-set vss18_area_urx [expr {$por_x + 1.000}]
-set vss18_area_ury [expr {$por_y + 0.000}]
-
-por_add_local_vias \
-    VSS met1 met2 \
-    $vss18_area_llx $vss18_area_lly \
-    $vss18_area_urx $vss18_area_ury
-
-por_add_local_vias \
-    VSS met2 met3 \
-    $vss18_area_llx $vss18_area_lly \
-    $vss18_area_urx $vss18_area_ury
-
-por_add_local_vias \
-    VSS met3 met4 \
-    $vss18_area_llx $vss18_area_lly \
-    $vss18_area_urx $vss18_area_ury
-
-por_add_local_vias \
-    VSS met4 met5 \
-    $vss18_area_llx $vss18_area_lly \
-    $vss18_area_urx $vss18_area_ury
-
-
-########################################################################
-# Final report
-########################################################################
-
-puts "route_por_power: completed PoR PG routing"
-puts "route_por_power: porb_h was intentionally left for normal routing"
-
-deselect_obj -all
-''')
-
+    if use_io_cells(x):
+        x.append(SIMPLE_POR_POWER)
     return True
 
 
@@ -1193,6 +855,41 @@ def sram_macro_channel_plan(x: HammerTool):
             "halo": str(SRAM_PLACE_HALO), "minimum_x": str(minimum_x), "minimum_y": "41.40"}
 
 
+SRAM_CHANNEL_CHECK = r'''
+# Reject stale/narrow SRAM channels before placing standard cells or PG rails.
+# Fully halo-covered gaps contain no standard-cell corridor and are allowed.
+proc sky130_check_sram_channels {sram_insts minimum_x halo} {
+    set boxes {}
+    foreach inst $sram_insts {
+        lappend boxes [list [get_db $inst .name] \
+            [get_db $inst .bbox.ll.x] [get_db $inst .bbox.ll.y] \
+            [get_db $inst .bbox.ur.x] [get_db $inst .bbox.ur.y]]
+    }
+    set bad {}
+    set tolerance 0.001
+    for {set i 0} {$i < [llength $boxes]} {incr i} {
+        lassign [lindex $boxes $i] an ax0 ay0 ax1 ay1
+        for {set j [expr {$i + 1}]} {$j < [llength $boxes]} {incr j} {
+            lassign [lindex $boxes $j] bn bx0 by0 bx1 by1
+            set overlap [expr {min($ay1,$by1) - max($ay0,$by0)}]
+            set gap [expr {max($bx0-$ax1, $ax0-$bx1)}]
+            if {$overlap > $tolerance && $gap > 2*$halo+$tolerance && $gap < $minimum_x-$tolerance} {
+                lappend bad [list $an $bn $gap]
+            }
+        }
+    }
+    if {[llength $bad]} {
+        foreach pair [lrange $bad 0 9] {
+            lassign $pair a b gap
+            puts "SRAM PG channel too narrow: $a <-> $b: gap=$gap um, required=$minimum_x um"
+        }
+        error "Found [llength $bad] narrow SRAM PG channels. Rerun macro placement without cached SRAM hardmacro constraints; fixed coordinates cannot honor the new spacing."
+    }
+    puts "SRAM PG channel spacing checked for [llength $boxes] macros (minimum x gap $minimum_x um)"
+}
+'''
+
+
 def place_sram_macros(x: HammerTool) -> bool:
     """
     Place SRAM22 macros with Innovus concurrent macro placement.
@@ -1228,13 +925,13 @@ def place_sram_macros(x: HammerTool) -> bool:
 
     channel = sram_macro_channel_plan(x)
     Path(x.run_dir, "sram-pg-channel-plan.json").write_text(json.dumps(channel, indent=2) + "\n")
-    channel_helper = Path(__file__).resolve().parent / "sky130-sram-channels.tcl"
-    sram_keepout_tcl = (f'source {{{channel_helper}}}\n'
-                        f'set sky130_sram_channel_min_x {channel["minimum_x"]}\n'
-                        f'set sky130_sram_channel_halo {channel["halo"]}\n'
-                        f'puts "SRAM PG channel: M2 width={channel["width"]}, spacing={channel["spacing"]}, '
-                        f'pair span={channel["pair_span"]}, same-net period={channel["pitch"]}; '
-                        f'minimum macro gap={channel["minimum_x"]} x {channel["minimum_y"]} um"\n') + r'''
+    sram_keepout_tcl = SRAM_CHANNEL_CHECK + (
+        f'set sky130_sram_channel_min_x {channel["minimum_x"]}\n'
+        f'set sky130_sram_channel_halo {channel["halo"]}\n'
+        f'puts "SRAM PG channel: M2 width={channel["width"]}, spacing={channel["spacing"]}, '
+        f'pair span={channel["pair_span"]}, same-net period={channel["pitch"]}; '
+        f'minimum macro gap={channel["minimum_x"]} x {channel["minimum_y"]} um"\n'
+    ) + r'''
         ##############################################################
         # SRAM physical protection
         ##############################################################
@@ -1298,8 +995,8 @@ def place_sram_macros(x: HammerTool) -> bool:
             # This prevents PG routing on the protected lower layers
             # throughout the SRAM + halo region.
             #
-            # Signal routing is NOT blocked by this object because
-            # -pg_nets restricts the blockage to PG nets.
+            # -pg_nets targets special PG routes. NanoRoute can still
+            # route regular VDD/VSS connections across this halo.
             # ----------------------------------------------------------
 
             set pg_blockage_shape \
@@ -1310,6 +1007,7 @@ def place_sram_macros(x: HammerTool) -> bool:
             }
 
             create_route_blockage \
+                -name sky130_sram_met1_pg_[incr ::sky130_sram_pg_index] \
                 -pg_nets \
                 -layers $pg_blockage_layers \
                 -polygon $pg_blockage_shape
@@ -1993,6 +1691,48 @@ def route_sram_pin_escapes(x: HammerTool) -> bool:
 
     return True
 
+
+def power_rail_straps_no_tapcells(ht: HammerTool) -> bool:
+    """Keep ChipTop rail generation on met1. The met2 straps connect separately."""
+    if ht.get_setting("par.generate_power_straps_options.by_tracks.generate_rail_layer"):
+        raise ValueError("Disable generate_rail_layer when using the ChipTop met1 rail hook")
+    ht.append(r"""
+reset_db -category add_stripes
+set_db add_stripes_stacked_via_bottom_layer met1
+set_db add_stripes_stacked_via_top_layer met1
+
+set rail_width       0.400
+set rail_spacing     3.740
+set same_net_pitch   8.280
+
+puts "  rail width:       $rail_width"
+puts "  rail spacing:     $rail_spacing"
+puts "  same-net pitch:   $same_net_pitch"
+puts "  core bbox:        [get_db designs .core_bbox]"
+
+add_stripes \
+    -nets {VDD VSS} \
+    -layer met1 \
+    -direction horizontal \
+    -start_from bottom \
+    -start_offset -0.200 \
+    -width $rail_width \
+    -spacing $rail_spacing \
+    -set_to_set_distance $same_net_pitch \
+    -switch_layer_over_obs false \
+    -max_same_layer_jog_length 2.0 \
+    -pad_core_ring_top_layer_limit met1 \
+    -pad_core_ring_bottom_layer_limit met1 \
+    -block_ring_top_layer_limit met1 \
+    -block_ring_bottom_layer_limit met1 \
+    -use_wire_group 0 \
+    -snap_wire_center_to_grid none
+
+reset_db -category add_stripes
+""")
+    return True
+
+
 def unplace_std_cells_pre_power_straps(x: HammerTool) -> bool:
     x.append('''
              set stdcells [get_db designs .insts -if {.is_macro == false && .place_status == placed}]
@@ -2009,97 +1749,97 @@ def replace_std_cells_post_power_straps(x: HammerTool) -> bool:
 
 def repair_route_drcs(x: HammerTool) -> bool:
     x.append(r'''
+# A regular route can feed a tie or secondary supply pin inside a special-PG
+# keepout. Only a confirmed overlap with our own SRAM keepout can stop retries.
+# Never waive a marker or infer the offending pair from nearby metal alone.
+proc sky130_sram_pg_overlap {bbox net} {
+    set regular 0
+    set halo 0
+    foreach obj [get_obj_in_area -areas $bbox -layers met1 \
+                     -obj_type {wire patch_wire via route_blockage}] {
+        if {[get_db $obj .obj_type] eq "route_blockage"} {
+            if {![string match sky130_sram_met1_pg_* [get_db $obj .name]] ||
+                ![get_db $obj .is_only_pg_net] || [get_db $obj .is_except_pg_net]} {
+                return 0
+            }
+            set halo 1
+        } elseif {[get_db $obj .net.name] eq $net} {
+            set regular 1
+        }
+    }
+    return [expr {$regular && $halo}]
+}
+
+# Return the full count and the count that should drive another routing pass.
+proc sky130_met1_shorts {{report ""}} {
+    set counts [dict create regular_pg_sram_halo 0 regular_pg_blockage 0 special_pg 0 other 0]
+    set total 0
+    set rows {}
+    foreach marker [get_db markers] {
+        if {![string equal -nocase [get_db $marker .layer.name] met1]} {continue}
+        set message [string trim [get_db $marker .message]]
+        regsub -all {\s+} $message { } message
+        if {![string match -nocase *short* [get_db $marker .subtype]] &&
+            ![string match -nocase *short* $message]} {continue}
+
+        incr total
+        set bbox [get_db $marker .bbox]
+        set kind other
+        set shapes {}
+        if {[regexp -nocase {^Regular Wire of Net (VDD|VSS) & Routing Blockage(?: Type: Metal Short)?$} $message -> net]} {
+            set kind regular_pg_blockage
+            if {[sky130_sram_pg_overlap $bbox $net]} {
+                set kind regular_pg_sram_halo
+            }
+        } elseif {[regexp -nocase {Special Wire of Net (VDD|VSS)(?: |$)} $message -> net]} {
+            set kind special_pg
+            if {$report ne ""} {
+                foreach wire [get_obj_in_area -areas $bbox -layers met1 -obj_type special_wire] {
+                    if {[get_db $wire .net.name] eq $net} {
+                        lappend shapes [get_db $wire .shape]
+                    }
+                }
+            }
+        }
+        dict incr counts $kind
+        if {$report ne ""} {
+            lappend rows [join [list $kind [lindex $bbox 0] [lsort -unique $shapes] $message] "\t"]
+        }
+    }
+    if {$report ne ""} {
+        set out [open $report w]
+        puts $out "category\tbbox_um\tspecial_shapes\tmessage"
+        foreach row $rows {puts $out $row}
+        close $out
+    }
+    puts "##### MET1 short count after check_drc: $total ($counts)"
+    return [list $total [expr {$total - [dict get $counts regular_pg_sram_halo]}]]
+}
+''')
+    x.append(r'''
         puts "##### Final routing DRC repair"
-
         set max_passes 20
-
         for {set pass 1} {$pass <= $max_passes} {incr pass} {
             puts "##### DRC repair pass $pass / $max_passes"
-
             check_drc
-
-            ##########################################################
-            # Count MET1 short markers only.
-            #
-            # Use both subtype and message so this is tolerant of
-            # whether Innovus reports the subtype as Short,
-            # Metal_Short, MetalShort, etc.
-            ##########################################################
-
-            set met1_short_count 0
-
-            foreach m [get_db markers] {
-                set layer_name [string tolower [get_db $m .layer.name]]
-
-                if {$layer_name ne "met1"} {
-                    continue
-                }
-
-                set subtype [string tolower [get_db $m .subtype]]
-                set message [string tolower [get_db $m .message]]
-
-                if {
-                    [string match "*short*" $subtype] ||
-                    [string match "*short*" $message]
-                } {
-                    incr met1_short_count
-                }
-            }
-
-            puts "##### MET1 short count after check_drc: $met1_short_count"
-
-            ##########################################################
-            # Stop immediately when MET1 is short-clean.
-            ##########################################################
-
-            if {$met1_short_count == 0} {
-                puts "##### MET1 shorts cleared after $pass pass(es)"
+            lassign [sky130_met1_shorts] total remaining
+            if {$remaining == 0} {
+                puts "##### Stopping route repair with $total MET1 marker(s) left for review"
                 break
             }
-
-            ##########################################################
-            # Otherwise remove regular routing involved in DRCs and
-            # let NanoRoute rebuild it.
-            ##########################################################
-
             if {$pass < $max_passes} {
-                puts "##### Repairing routing: $met1_short_count MET1 short(s) remain"
-
+                puts "##### Repairing routing: $remaining MET1 short(s) remain"
                 delete_routes -regular_wire_with_drc
                 route_design
             } else {
-                puts "##### WARNING: reached maximum of $max_passes passes with $met1_short_count MET1 short(s) remaining"
+                puts "##### WARNING: reached maximum of $max_passes passes with $remaining MET1 repair candidates"
             }
         }
-
-        ##############################################################
-        # Final verification
-        ##############################################################
 
         puts "##### Final DRC check"
         check_drc
-
-        set final_met1_short_count 0
-
-        foreach m [get_db markers] {
-            set layer_name [string tolower [get_db $m .layer.name]]
-
-            if {$layer_name ne "met1"} {
-                continue
-            }
-
-            set subtype [string tolower [get_db $m .subtype]]
-            set message [string tolower [get_db $m .message]]
-
-            if {
-                [string match "*short*" $subtype] ||
-                [string match "*short*" $message]
-            } {
-                incr final_met1_short_count
-            }
-        }
-
-        puts "##### FINAL MET1 SHORT COUNT: $final_met1_short_count"
+        lassign [sky130_met1_shorts sky130-met1-shorts.tsv] total remaining
+        puts "##### FINAL MET1 SHORT COUNT: $total ($remaining repair candidates)"
     ''')
     return True
 
@@ -2108,14 +1848,10 @@ def draw_areaidld(x: HammerTool) -> bool:
     return True
 
 def tie_quiet_vddio_rail(x: HammerTool) -> bool:
-    if not use_io_cells(x):
-        return True
-    x.append(f"source {{{Path(__file__).resolve().parent / 'sky130-quiet-vddio.tcl'}}}")
-    if compatibility_enabled(x):
-        # Complete the physical PoR connection to the IO macro rail, which
-        # update_power_vias -between_selected_wires cannot see as a wire.
-        x.append(f"source {{{Path(__file__).resolve().parent / 'sky130-por-vddio.tcl'}}}")
+    if use_io_cells(x):
+        repair_io_power(x)
     return True
+
 
 def write_chiptop_netlist_with_pg_pins(x: HammerTool) -> bool:
     if not use_io_cells(x):
@@ -2210,12 +1946,6 @@ def use_drc_lvs_gds(x: HammerTool) -> bool:
     x.layout_file = str(layout)
     return True
 
-def require_lvs_cell_masters(x: HammerTool) -> bool:
-    """Let Pegasus reject missing masters instead of silently deleting instances."""
-    control = Path(x.lvs_ctl_file)
-    contents = control.read_text()
-    control.write_text(contents.replace(" -ignore_instances_with_missing_cell_master", ""))
-    return True
 
 class Driver(CLIDriver):
     def get_extra_synthesis_hooks(self) -> List[HammerToolHookAction]:
@@ -2271,6 +2001,8 @@ class Driver(CLIDriver):
             
             HammerTool.make_removal_hook("place_bumps"),
             
+            # Keep the technology step name for existing Innovus checkpoints.
+            HammerTool.make_replacement_hook("power_rail_straps_no_tapcells", power_rail_straps_no_tapcells),
             HammerTool.make_pre_insertion_hook("power_rail_straps_no_tapcells", unplace_std_cells_pre_power_straps),
             
             HammerTool.make_post_insertion_hook("power_straps", replace_std_cells_post_power_straps),
@@ -2329,7 +2061,6 @@ class Driver(CLIDriver):
     def get_extra_lvs_hooks(self) -> List[HammerToolHookAction]:
         return [
             HammerTool.make_pre_insertion_hook("generate_lvs_ctl_file", use_drc_lvs_gds),
-            HammerTool.make_post_insertion_hook("generate_lvs_ctl_file", require_lvs_cell_masters),
         ]
 
 if __name__ == '__main__':
