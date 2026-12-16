@@ -1,0 +1,63 @@
+diff --git a/src/main/scala/cosim/TraceIO.scala b/src/main/scala/cosim/TraceIO.scala
+index 54c3eee..a40b8af 100644
+--- a/src/main/scala/cosim/TraceIO.scala
++++ b/src/main/scala/cosim/TraceIO.scala
+@@ -2,6 +2,7 @@ package testchipip.cosim
+ 
+ import chisel3._
+ import chisel3.util._
++import chisel3.util.experimental.BoringUtils
+ 
+ import freechips.rocketchip.subsystem._
+ import org.chipsalliance.cde.config.{Field, Config, Parameters}
+@@ -9,7 +10,8 @@ import freechips.rocketchip.diplomacy._
+ import freechips.rocketchip.tilelink.{TLRAM}
+ import freechips.rocketchip.rocket.{TracedInstruction}
+ import freechips.rocketchip.util._
+-import freechips.rocketchip.tile.{BaseTile, TraceBundle}
++import freechips.rocketchip.tile.{BaseTile, TilePRCIDomain, TraceBundle}
++import freechips.rocketchip.prci.{ClockSinkNode, ClockSinkParameters}
+ import freechips.rocketchip.diplomacy.{BundleBridgeSource, BundleBroadcast, BundleBridgeNexusNode}
+ 
+ //***************************************************************************
+@@ -107,15 +109,37 @@ trait CanHaveTraceIO { this: HasHierarchicalElementsRootContext with Instantiate
+   implicit val p: Parameters
+ 
+   val tileTraceNodes = traceNodes.values
++  val tileTraceClockNodes: Seq[ClockSinkNode] = tile_prci_domains.values.toSeq.map { prci =>
++    val node = ClockSinkNode(Seq(ClockSinkParameters()))
++    node := prci.clockNode
++    node
++  }
+ 
+   val traceIO = InModuleBody { p(TracePortKey) map ( traceParams => {
+     val tileTraces = tileTraceNodes.map(_.in(0)._1).toSeq
+     val tio = IO(Output(new TraceOutputTop(tileTraces)))
+ 
+     // Since clock & reset are not included with the traced instruction, plumb that out manually
+-    (tio.traces zip (tile_prci_domains.values zip tileTraces)).foreach { case (port, (prci, trace)) =>
+-      port.clock := prci.module.clock
+-      port.reset := prci.module.reset.asBool
++    def tileDomains(context: InstantiatesHierarchicalElements):
++        scala.collection.immutable.SortedMap[Int, TilePRCIDomain[_]] = {
++      context.tile_prci_domains ++ context.cluster_prci_domains.values.flatMap { domain =>
++        tileDomains(domain.element.asInstanceOf[Cluster])
++      }
++    }
++    val domains = tileDomains(this)
++    val directClocks = tile_prci_domains.keys.zip(tileTraceClockNodes).toMap
++    require(domains.keySet == traceNodes.keySet,
++      "Trace ports must identify every tile's PRCI domain, including clustered tiles")
++    (tio.traces zip (traceNodes.keys zip tileTraces)).foreach { case (port, (id, trace)) =>
++      // Preserve the direct-child connection for flat systems. Clustered
++      // domains need clock/reset taps through their enclosing module ports.
++      if (directClocks.contains(id)) {
++        port.clock := directClocks(id).in.head._1.clock
++        port.reset := directClocks(id).in.head._1.reset.asBool
++      } else {
++        port.clock := BoringUtils.bore(domains(id).module.clock)
++        port.reset := BoringUtils.bore(domains(id).module.reset).asBool
++      }
+       port.trace := trace
+     }
+ 

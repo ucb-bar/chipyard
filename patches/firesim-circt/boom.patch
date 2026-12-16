@@ -1,0 +1,13 @@
+diff --git a/src/main/scala/v4/exu/issue-units/issue-unit-banked.scala b/src/main/scala/v4/exu/issue-units/issue-unit-banked.scala
+index 73b697aa..d17f5e45 100644
+--- a/src/main/scala/v4/exu/issue-units/issue-unit-banked.scala
++++ b/src/main/scala/v4/exu/issue-units/issue-unit-banked.scala
+@@ -41,6 +41,8 @@ class IssueUnitBanked(
+     u.io.flush_pipeline := io.flush_pipeline
+     u.io.squash_grant := io.squash_grant
+     u.io.tsc_reg := io.tsc_reg
++    u.io.rob_head := io.rob_head
++    u.io.rob_pnr_idx := io.rob_pnr_idx
+ 
+     u.io.fu_types(0) := io.fu_types(w)
+     u

@@ -1,0 +1,42 @@
+diff --git a/hw/rtl/fpu/VX_tensor_dpu.sv b/hw/rtl/fpu/VX_tensor_dpu.sv
+index 9a8dfa20..032e3df2 100644
+--- a/hw/rtl/fpu/VX_tensor_dpu.sv
++++ b/hw/rtl/fpu/VX_tensor_dpu.sv
+@@ -301,7 +301,7 @@ module VX_tensor_threadgroup #(
+ 
+         // Dot product (FEDP) unit generated from Chisel
+         if (FP16 != 0) begin
+-            TensorDotProductUnit fedp (
++            TensorDotProductUnitFP16_4 fedp (
+               .clock (clk),
+               .reset (reset),
+               .io_in_valid      (fedp_fire_in),
+@@ -319,7 +319,7 @@ module VX_tensor_threadgroup #(
+               .io_out_bits_data (D_half[i])
+             );
+         end else begin
+-            TensorDotProductUnit fedp (
++            TensorDotProductUnitFP32_2 fedp (
+               .clock (clk),
+               .reset (reset),
+               .io_in_valid      (fedp_fire_in),
+diff --git a/hw/rtl/libs/VX_dp_ram.sv b/hw/rtl/libs/VX_dp_ram.sv
+index 49f35cc8..86b806a4 100644
+--- a/hw/rtl/libs/VX_dp_ram.sv
++++ b/hw/rtl/libs/VX_dp_ram.sv
+@@ -339,6 +339,7 @@ module VX_dp_ram #(
+             //         .W0_en(write)
+             //     );
+             // end else if (DATAW == 32 && SIZE == 64) begin // register file
++            `ifndef FIRESIM
+             if (DATAW == 32 && SIZE == 64) begin // register file
+                 rf_bank ram (
+                     .R0_addr(raddr),
+@@ -351,6 +352,7 @@ module VX_dp_ram #(
+                     .W0_en(write)
+                 );
+             end else
++            `endif
+             if (OUT_REG != 0) begin
+                 reg [DATAW-1:0] ram [SIZE-1:0];
+                 reg [DATAW-1:0] rdata_r;
