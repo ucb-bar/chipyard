@@ -2,6 +2,10 @@
 
 CHIPYARD_STAGING_DIR := $(chipyard_dir)/sims/firesim-staging
 
+# Keep legacy FIRRTL and native CHIRRTL elaboration caches separate.
+firechip_src = $(if $(filter circt,$(GOLDENGATE_COMPILER)),generated-src-circt,generated-src)
+firechip_fir = $(long_name)$(if $(filter circt,$(GOLDENGATE_COMPILER)),,.sfc).fir
+
 # target scala directories to copy into midas. used by TARGET_COPY_TO_MIDAS_SCALA_DIRS
 TARGET_COPY_TO_MIDAS_SCALA_DIRS := \
 	$(addprefix $(chipyard_dir)/generators/firechip/,bridgeinterfaces goldengateimplementations)
@@ -12,8 +16,12 @@ TARGET_COPY_TO_MIDAS_SCALA_DIRS := \
 $(FIRRTL_FILE) $(ANNO_FILE) &: SHELL := /usr/bin/env bash # needed for running source in recipe
 $(FIRRTL_FILE) $(ANNO_FILE) &: firesim_target_symlink_hook
 	@mkdir -p $(@D)
-	source $(chipyard_dir)/env.sh && \
-		make -C $(CHIPYARD_STAGING_DIR) \
+	# The native compiler and Scala frontend have independent inputs. Bootstrap
+	# under the manager environment while the frontend sources Chipyard's env;
+	# the supervisor joins both and propagates either failure before publication.
+	$(if $(filter circt,$(GOLDENGATE_COMPILER)),$(goldengate_circt_frontend_prefix)) \
+		/usr/bin/env bash -c 'source "$$1/env.sh" && shift && make "$$@"' \
+		firesim-chipyard "$(chipyard_dir)" -C "$(CHIPYARD_STAGING_DIR)" \
 			SBT_PROJECT=$(TARGET_SBT_PROJECT) \
 			MODEL=$(DESIGN) \
 			MODEL_PACKAGE=$(DESIGN_PACKAGE) \
@@ -21,14 +29,15 @@ $(FIRRTL_FILE) $(ANNO_FILE) &: firesim_target_symlink_hook
 			CONFIG=$(TARGET_CONFIG) \
 			CONFIG_PACKAGE=$(TARGET_CONFIG_PACKAGE) \
 			GENERATOR_PACKAGE=chipyard \
-			EXTRA_CHISEL_OPTIONS=--emit-legacy-sfc \
+			generated_src_name=$(firechip_src) \
+			EXTRA_CHISEL_OPTIONS=$(if $(filter circt,$(GOLDENGATE_COMPILER)),,--emit-legacy-sfc) \
 			TB=unused \
 			TOP=unused
 	# $(long_name) must be same as Chipyard
-	ln -sf $(CHIPYARD_STAGING_DIR)/generated-src/$(long_name)/$(long_name).sfc.fir $(FIRRTL_FILE)
-	ln -sf $(CHIPYARD_STAGING_DIR)/generated-src/$(long_name)/$(long_name).anno.json $(ANNO_FILE)
+	ln -sf $(CHIPYARD_STAGING_DIR)/$(firechip_src)/$(long_name)/$(firechip_fir) $(FIRRTL_FILE)
+	ln -sf $(CHIPYARD_STAGING_DIR)/$(firechip_src)/$(long_name)/$(long_name).anno.json $(ANNO_FILE)
 	# .d needed to run metasim CI tests
-	ln -sf $(CHIPYARD_STAGING_DIR)/generated-src/$(long_name)/$(long_name).d $(GENERATED_DIR)/$(long_name).d
+	ln -sf $(CHIPYARD_STAGING_DIR)/$(firechip_src)/$(long_name)/$(long_name).d $(GENERATED_DIR)/$(long_name).d
 
 #######################################
 # Setup Extra Verilator Compile Flags #

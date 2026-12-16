@@ -321,3 +321,5 @@ cd "$RDIR"
 if [ ! -f ./software/firemarshal/marshal-config.yaml ]; then
   echo "firesim-dir: '../../sims/firesim/'" > ./software/firemarshal/marshal-config.yaml
 fi
+
+"$RDIR/scripts/apply-firesim-circt-patches.sh"
