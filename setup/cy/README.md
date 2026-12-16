@@ -6,7 +6,7 @@ and config names on Tab, turns experiments on and off, and archives what a
 run produced.
 
 ```sh
-source env.sh                       # puts cy on PATH, loads completion
+source env.sh                       # loads cy, completion and experiment flags
 cy --tree                             # every make folder, its commands, doc links
 cy verilator run-binary BINARY=...  # = cd sims/verilator && make run-binary BINARY=...
 cd sims/vcs && cy debug CONFIG=GemminiRocketConfig   # inside a folder, name only the command
@@ -47,7 +47,7 @@ up without touching cy.
 | Commands | make's own database for that folder: `make -f Makefile -f setup/cy/cytool/introspect.mk -pRrq SHELL=/bin/true`. That reads every include exactly as a real run would (generator `chipyard.mk` fragments, Hammer's generated rules once `buildfile` has run). `SHELL=/bin/true` makes every recipe and `$(shell ...)` a no-op, so looking never builds anything; `-q` alone still remakes included makefiles. Commands are the phony targets. The default goal is marked `*`. |
 | Descriptions | The folder's `HELP_COMMANDS` (what `make help` prints), else the comment above the rule, else "runs a + b" for a target that only groups others. |
 | Variables (completion) | The `HELP_*_VARIABLES` lists `make help` prints. |
-| Experiments | Variables whose help text starts with `EXPERIMENTAL` (today `USE_CHISEL7`, as `chisel7`). |
+| Experiments | Variables whose help text starts with `EXPERIMENTAL`, including `USE_CHISEL7` and `FIRESIM_USE_CIRCT`. |
 | `CONFIG=` values | Classes under `generators/` and `fpga/` that extend `Config` and end in `Config`, the rule `make find-configs` uses, read from the Scala sources so Tab does not start sbt. Cached until a source changes. |
 | Doc links | `docs/**/*.rst`: a command links to the section showing `make ... <command>`, preferring pages about its folder. A folder links to the page that names its path and shows the most of its commands, or its chapter's overview when one tutorial per board or technology ties. URLs and anchors follow the published site (page route = rst path lowercased; anchors = github-slugger of the heading), checked against every heading of the live site. |
 
@@ -57,6 +57,7 @@ simulators' `run-asm-tests`, which the first build generates) list it dimmed.
 To give a new command a description, add it to `HELP_COMMANDS` in its
 makefile (that also puts it in `make help`). To add an experiment, add the
 variable to a `HELP_*_VARIABLES` list with text starting `EXPERIMENTAL:`.
+Append `(cy default: on)` to enable it by default in cy.
 
 ## Past builds
 
@@ -105,18 +106,31 @@ auto, 91 s with `-j1`.
 
 ## Experiments
 
-Like browser flags: off unless you turn them on, per user, for every run cy
-starts.
+In Bash and Zsh, `source env.sh` calls `cy --flags --env` to read the
+experiment defaults and your saved choices. The shell exports enabled flags
+and unsets disabled ones. Plain `make`, `command make`, sbt and scripts
+launched from this shell inherit the result. The default for
+`FIRESIM_USE_CIRCT` is `1` unless you already exported a value. The FireSim
+revision must support this variable for it to change compiler selection.
 
 ```sh
-cy --flags list             # chisel7  default  set to '1' to build with Chisel 7  [USE_CHISEL7]
-cy --flags enable chisel7   # every cy run now passes USE_CHISEL7=1
-cy --flags disable chisel7  # passes USE_CHISEL7= (forces it off even if the environment sets it)
-cy --flags reset            # back to make's own default
+cy --flags list
+cy --flags disable firesim-use-circt  # unset FIRESIM_USE_CIRCT
+cy --flags reset FIRESIM_USE_CIRCT    # restore the original value or default 1
+cy --flags enable chisel7             # export USE_CHISEL7=1
+cy --flags disable chisel7            # unset USE_CHISEL7
+cy --flags reset                      # restore inherited values and defaults
 ```
 
-A `VAR=...` on the command line always wins. cy prints the experiments it
-applied at the start of each run, and the run record keeps them.
+Saving in `cy --flags` or running enable, disable or reset updates the
+current shell immediately. Other open terminals pick up changes when you
+source `env.sh` again. `pixi deactivate` restores the previous environment.
+Use the `cy` shell function for live changes. Calling the executable by path
+or in a subshell only updates the saved settings for the parent shell.
+
+An explicit Make assignment such as `make FIRESIM_USE_CIRCT=0` wins for that
+invocation. Without activation, `cy` still passes experiment assignments to
+Makefiles that advertise them.
 
 ## Runs and archives
 
@@ -124,7 +138,7 @@ Every make run started by cy is recorded in `.cy/runs/<id>/`, and so is
 plain `make` typed at the top of a make folder (`sims/verilator`, `vlsi`, ...)
 in a shell that sourced env.sh: env.sh defines a `make` function that runs
 such a build through cy, quietly, with the same output and exit code and
-nothing added (no experiments, no extra lines). Everywhere else it is the
+no extra command-line flags from the experiment editor. Everywhere else it is the
 real make: other directories, subdirectories of a folder, `-C`/`-f`, dry
 runs (`-n`, `-q`, `-p`, `-t`), `--help`/`--version`, sub-makes, and every
 script (non-interactive shells never get the function). `command make`
@@ -186,7 +200,7 @@ with other clones. Personal cy preferences remain separate.
 | Path | |
 |---|---|
 | `bin/cy` | Entry point (Python 3.8+, standard library only). |
-| `env.sh` | Sourced by `scripts/pixi-env.sh` (so by Chipyard's `env.sh`): PATH, completion, the `make` function. |
+| `env.sh` | Sourced by `scripts/pixi-env.sh`. Sets PATH, completion, experiment exports and the `cy` and `make` functions. |
 | `completion/cy.bash`, `cy.zsh` | Thin shell glue; candidates come from `cy --internal-complete`. |
 | `cytool/repo.py` | Checkout root, make folders, short names. |
 | `cytool/makedb.py`, `introspect.mk` | Asking make what a folder offers. |

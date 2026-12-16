@@ -12,12 +12,12 @@ Looked up via $CY_CONFIG, else ~/.chipyard-cy.ini.
     docs-url = https://chipyard.readthedocs.io/en/latest/
 
     [experiments]
-    chisel7 = enabled        ; enabled, disabled (default: neither, make decides)
+    chisel7 = enabled        ; enabled, disabled or default
 
 Experiments are not listed here: they are the make variables whose `make
-help` text starts with EXPERIMENTAL (see makedb.py). Enabling one passes
-VAR=<value> to every make run cy starts; disabling one passes VAR= (empty);
-a VAR=... on the command line always wins.
+help` text starts with EXPERIMENTAL (see makedb.py). The activation script
+uses cy --flags --env to export enabled flags and unset disabled flags.
+Explicit Make command-line assignments win for that invocation.
 """
 from __future__ import annotations
 

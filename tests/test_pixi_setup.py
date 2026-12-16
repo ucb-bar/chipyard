@@ -66,6 +66,9 @@ elif args[0]=='add' and 'broken' in args:
                 fake.chmod(0o755)
                 script = r'''
 set -e
+unset FIRESIM_USE_CIRCT USE_CHISEL7
+export CY_CONFIG="$TEST_PIXI_DIR/flags.ini"
+printf '[experiments]\nchisel7 = enabled\n' > "$CY_CONFIG"
 export RISCV='old riscv'
 export C_INCLUDE_PATH='old includes'
 export CPLUS_INCLUDE_PATH='old cpp includes'
@@ -75,6 +78,8 @@ old_pid=$$
 old_cache_set=${PIXI_CACHE_DIR+x}
 old_cache=${PIXI_CACHE_DIR-}
 source "$CY_TEST_ROOT/scripts/pixi-env.sh" lean
+[ "$(printenv FIRESIM_USE_CIRCT)" = 1 ]
+[ "$(printenv USE_CHISEL7)" = 1 ]
 [ "$$" = "$old_pid" ]
 [ "$RISCV" = /toolchain ]
 [ "$PIXI_ENVIRONMENT_NAME" = lean ]
@@ -106,7 +111,10 @@ pixi install --all
 pixi install --help
 pixi install --script /other/tool.py
 [ "$PIXI_ENVIRONMENT_NAME" = lean ]
+[ "$(printenv FIRESIM_USE_CIRCT)" = 1 ]
+[ "$(printenv USE_CHISEL7)" = 1 ]
 pixi deactivate
+[ "${FIRESIM_USE_CIRCT+x}${USE_CHISEL7+x}" = "" ]
 [ "$PATH" = "$old_path" ]
 [ "$RISCV" = 'old riscv' ]
 [ "$C_INCLUDE_PATH" = 'old includes' ]

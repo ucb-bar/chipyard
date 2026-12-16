@@ -3,7 +3,9 @@ import Tests._
 val chisel6Version = "6.7.0"
 val chisel7Version = "7.13.0"
 val chiselTestVersion = "6.0.0"
-val scalaVersionFromChisel = if (sys.env.contains("USE_CHISEL7")) "2.13.18" else "2.13.16"
+// Match Make ifdef when a disabled flag is passed as USE_CHISEL7=.
+val chisel7Enabled = sys.env.get("USE_CHISEL7").exists(_.nonEmpty)
+val scalaVersionFromChisel = if (chisel7Enabled) "2.13.18" else "2.13.16"
 
 val chisel3Version = "3.6.1"
 
@@ -135,8 +137,8 @@ lazy val chisel3Settings = Seq(
   addCompilerPlugin("edu.berkeley.cs" % "chisel3-plugin" % chisel3Version cross CrossVersion.full)
 )
 
-// Select Chisel 7 when USE_CHISEL7 is set in the environment; default to Chisel 6.
-lazy val chiselSettings = (if (sys.env.contains("USE_CHISEL7")) chisel7Settings else chisel6Settings) ++ Seq(
+// Select Chisel 7 for a nonempty USE_CHISEL7. Default to Chisel 6.
+lazy val chiselSettings = (if (chisel7Enabled) chisel7Settings else chisel6Settings) ++ Seq(
   libraryDependencies ++= Seq(
     "org.apache.commons" % "commons-lang3" % "3.12.0",
     "org.apache.commons" % "commons-text" % "1.9"
@@ -172,7 +174,7 @@ lazy val pmu_tilelink = (project in file("generators/pmu/tilelink"))
 // -- Rocket Chip --
 
 lazy val hardfloat = {
-  val useChisel7 = sys.env.contains("USE_CHISEL7")
+  val useChisel7 = chisel7Enabled
   var hf = freshProject("hardfloat", file("generators/hardfloat/hardfloat"))
     .settings(chiselSettings)
     .settings(commonSettings)
@@ -204,7 +206,7 @@ lazy val rocketchip = freshProject("rocketchip", rocketChipDir)
       "com.lihaoyi" %% "mainargs" % "0.5.0",
       // Chisel 7+ needs a more recent version of json4s to avoid linking errors, and json4s
       // migrated group ID at version 4.0.7.
-      if (sys.env.contains("USE_CHISEL7")) {
+      if (chisel7Enabled) {
         "io.github.json4s" %% "json4s-jackson" % "4.1.0"
       } else {
         "org.json4s" %% "json4s-jackson" % "4.0.5"
@@ -223,7 +225,7 @@ lazy val testchipip = withInitCheck(freshProject("testchipip", file("generators/
   .settings(commonSettings)
 
 lazy val chipyard = {
-  val useChisel7 = sys.env.contains("USE_CHISEL7")
+  val useChisel7 = chisel7Enabled
   // Base chipyard project with always-on dependencies
   // Use explicit Project(...) so the project id remains 'chipyard'
   val baseProjects: Seq[ProjectReference] =

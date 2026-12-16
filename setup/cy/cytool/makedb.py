@@ -55,6 +55,7 @@ class Experiment:
     name: str            # short name: USE_CHISEL7 -> chisel7
     desc: str
     on_value: str = "1"
+    default_on: bool = False
 
 
 @dataclass
@@ -167,7 +168,8 @@ def folder_info(root: str, folder: str) -> FolderInfo:
                         m = _ON_VALUE.search(desc)
                         exp = Experiment(name, experiment_name(name),
                                          re.sub(r"^EXPERIMENTAL:?\s*", "", desc, flags=re.I),
-                                         m.group(1) if m else "1")
+                                         m.group(1) if m else "1",
+                                         default_on="(cy default: on)" in desc.lower())
                         info.experiments[exp.name] = exp
             continue
         if line.startswith(".DEFAULT_GOAL := "):

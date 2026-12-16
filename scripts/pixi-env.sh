@@ -18,6 +18,15 @@ unset _cy_pixi_script
 
 chipyard_deactivate() {
     if [ -n "${_CY_PIXI_RESTORE-}" ]; then
+        if [ -n "${_CY_FLAG_ROOT-}" ]; then
+            _cy_restore_flags "${_CY_FLAG_PAIRS[@]}"
+            unset _CY_FLAG_ROOT _CY_FLAG_PAIRS
+            unset -f cy
+            if [ -n "${_CY_PREVIOUS_FUNCTION-}" ]; then
+                eval "$_CY_PREVIOUS_FUNCTION"
+            fi
+            unset _CY_PREVIOUS_FUNCTION
+        fi
         eval "$_CY_PIXI_RESTORE"
         unset _CY_PIXI_RESTORE
         unset -f pixi
@@ -41,6 +50,7 @@ chipyard_activate() {
     # Generate against the original environment in a subprocess. Failed switches
     # leave the caller active; successful switches never stack paths.
     _cy_code=$(
+        if [ -n "${_CY_FLAG_ROOT-}" ]; then _cy_restore_flags "${_CY_FLAG_PAIRS[@]}"; fi
         if [ -n "${_CY_PIXI_RESTORE-}" ]; then eval "$_CY_PIXI_RESTORE"; fi
         _cy_json=$(PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-${RATTLER_CACHE_DIR:-$_CY_PIXI_ROOT/pixi-reqs/.pixi/cache}}" \
             command pixi shell-hook --json --as-is --no-completions \
@@ -51,6 +61,10 @@ chipyard_activate() {
     chipyard_deactivate
     eval "$_cy_code" || return $?
     pixi() { _chipyard_pixi "$@"; }
+    # Reload flags on every environment switch, including after package changes.
+    if [ -f "$_CY_PIXI_ROOT/setup/cy/env.sh" ]; then
+        . "$_CY_PIXI_ROOT/setup/cy/env.sh" || return $?
+    fi
     hash -r 2>/dev/null || true
 }
 
@@ -107,9 +121,3 @@ _chipyard_pixi() {
 
 _CY_PIXI_DEFAULT_ENV=${1:-default}
 chipyard_activate "$_CY_PIXI_DEFAULT_ENV" || return $?
-
-# cy, Chipyard's front end to make: on PATH, with tab completion (setup/cy/README.md).
-if [ -f "$_CY_PIXI_ROOT/setup/cy/env.sh" ]; then
-    . "$_CY_PIXI_ROOT/setup/cy/env.sh"
-fi
-true

@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: '0 8 * * *'
   workflow_dispatch:
+    inputs:
+      prune_dry_run:
+        description: 'Only list the container versions that would be deleted'
+        type: boolean
+        default: false
+
+env:
+  # Each published build is kept this many days, then deleted from the registry.
+  CONTAINER_TTL_DAYS: 100
 
 permissions:
   contents: read
@@ -64,6 +73,10 @@ jobs:
           image_name="ghcr.io/${GITHUB_REPOSITORY,,}"
           unix_timestamp="$(date +%s)"
           echo "image_ref=${image_name}:main" >> "${GITHUB_OUTPUT}"
+          # Each nightly also keeps a dated tag (main-YYYY-MM-DD), so it can be pulled
+          # until it expires after CONTAINER_TTL_DAYS. A second run on the same day
+          # moves that day's tag to the newer build.
+          echo "dated_ref=${image_name}:main-$(date -u +%F)" >> "${GITHUB_OUTPUT}"
           echo "unix_timestamp=${unix_timestamp}" >> "${GITHUB_OUTPUT}"
 
       - name: Build and publish container
@@ -80,5 +93,61 @@ jobs:
             org.chipyard.ci.unix-timestamp=${{ steps.image.outputs.unix_timestamp }}
           tags: |
             ${{ steps.image.outputs.image_ref }}
+            ${{ steps.image.outputs.dated_ref }}
           outputs: |
             type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=15,force-compression=true
+
+  # GHCR has no expiry of its own. Delete every version of this repository's container
+  # package older than CONTAINER_TTL_DAYS. The build currently tagged `main` (and the
+  # manifests pushed with it) is always kept, even when nightly builds stop.
+  # Deleting needs the repository to have the Admin role on the package
+  # (package settings > Manage Actions access).
+  prune-old-containers:
+    name: delete containers older than the TTL
+    needs: build-and-publish-container
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ inputs.prune_dry_run && '1' || '0' }}
+    steps:
+      - name: Delete container versions older than the TTL
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER}"
+          package="${GITHUB_REPOSITORY#*/}"
+          package="${package,,}"
+          if [ "$(gh api "users/${owner}" --jq .type)" = Organization ]; then
+            base="orgs/${owner}/packages/container/${package}"
+          else
+            base="users/${owner}/packages/container/${package}"
+          fi
+
+          versions="$(gh api --paginate "${base}/versions?per_page=100" | jq -s 'add // []')"
+          echo "${package}: $(jq length <<<"${versions}") versions"
+
+          # Cutoff: TTL days ago, but never later than a day before the build tagged
+          # `main`, so that build and its child manifests are never deleted.
+          ttl_cutoff="$(date -u -d "-${CONTAINER_TTL_DAYS} days" +%s)"
+          main_created="$(jq -r '[.[] | select(.metadata.container.tags | index("main"))][0].created_at // empty' <<<"${versions}")"
+          cutoff="${ttl_cutoff}"
+          if [ -n "${main_created}" ]; then
+            keep_main="$(( $(date -u -d "${main_created}" +%s) - 86400 ))"
+            if [ "${keep_main}" -lt "${cutoff}" ]; then cutoff="${keep_main}"; fi
+          fi
+          echo "deleting versions created before $(date -u -d "@${cutoff}" +%FT%TZ)"
+
+          jq -r --argjson cutoff "${cutoff}" '
+            .[] | select((.created_at | fromdateiso8601) < $cutoff)
+                | select((.metadata.container.tags | index("main")) | not)
+                | "\(.id) \(.created_at) \(.name) \(.metadata.container.tags | join(","))"' \
+            <<<"${versions}" > expired.txt
+          echo "$(wc -l < expired.txt) versions expired"
+
+          while read -r id created digest tags; do
+            echo "delete ${created} ${digest} ${tags}"
+            if [ "${DRY_RUN}" != 1 ]; then
+              gh api --method DELETE "${base}/versions/${id}" --silent
+            fi
+          done < expired.txt

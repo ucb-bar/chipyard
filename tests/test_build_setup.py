@@ -295,6 +295,81 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), "simulator-help")
                 self.assertNotIn("__make", result.stderr)
 
+    def test_flags_update_the_sourced_shell(self):
+        self.make_checkout()
+        shutil.copytree(ROOT / "setup/cy", self.root / "setup/cy", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(ROOT / "variables.mk", self.root)
+        folder = self.root / "sims/example"
+        folder.mkdir(parents=True)
+        (folder / "Makefile").write_text(
+            "base_dir := ../..\ninclude $(base_dir)/variables.mk\n"
+            "HELP_TEST_VARIABLES = \" USE_EXTRA = EXPERIMENTAL: set to 'abc' for tests\"\n"
+            "probe:\n\t@echo \"$$FIRESIM_USE_CIRCT:$$USE_CHISEL7:$$USE_EXTRA\"\n")
+        self.command("git", "add", "sims/example/Makefile")
+        self.local.write_text("[setup]\nmake_jobs = 1\n")
+        script = r'''
+            set -eu
+            unset FIRESIM_USE_CIRCT USE_CHISEL7 USE_EXTRA
+            source ../../setup/cy/env.sh
+            [ "$(printenv FIRESIM_USE_CIRCT)" = 1 ]
+            [ "${USE_CHISEL7+x}" != x ]
+            cy --flags enable chisel7 extra
+            [ "$(make probe)" = 1:1:abc ]
+            [ "$(command make probe FIRESIM_USE_CIRCT=0)" = 0:1:abc ]
+            cy --flags disable FIRESIM_USE_CIRCT chisel7
+            [ "${FIRESIM_USE_CIRCT+x}${USE_CHISEL7+x}" = "" ]
+            [ "$(command make probe)" = ::abc ]
+            source ../../setup/cy/env.sh
+            [ "$(command make probe)" = ::abc ]
+            cy --flags reset
+            [ "$(command make probe)" = 1:: ]
+            export FIRESIM_USE_CIRCT=0
+            source ../../setup/cy/env.sh
+            [ "$FIRESIM_USE_CIRCT" = 0 ]
+            cy --flags enable firesim-use-circt
+            [ "$FIRESIM_USE_CIRCT" = 1 ]
+            cy --flags reset
+            [ "$FIRESIM_USE_CIRCT" = 0 ]
+            if cy --flags enable chisel7 invalid; then exit 1; fi
+            [ "${USE_CHISEL7+x}" != x ]
+            [ "$(cy --flags --env)" = "" ]
+        '''
+        for shell, flags in (("bash", ["--noprofile", "--norc"]), ("zsh", ["-f"])):
+            with self.subTest(shell=shell):
+                if not shutil.which(shell):
+                    self.skipTest(f"{shell} unavailable")
+                env = dict(os.environ, TERM="xterm", CY_CONFIG=str(self.root / (shell + ".ini")))
+                result = subprocess.run([shell, *flags, "-ic", script], cwd=folder, text=True,
+                                        capture_output=True, timeout=30, env=env)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_firesim_circt_default_and_overrides(self):
+        self.make_checkout()
+        shutil.copy(ROOT / "variables.mk", self.root)
+        folder = self.root / "sims/example"
+        folder.mkdir(parents=True)
+        (folder / "Makefile").write_text(
+            "base_dir := ../..\ninclude $(base_dir)/variables.mk\n.PHONY: probe\nprobe:\n"
+            "\t@echo 'circt=$(FIRESIM_USE_CIRCT) origin=$(origin FIRESIM_USE_CIRCT) chisel=$(origin USE_CHISEL7)'\n")
+        self.command("git", "add", "sims/example/Makefile")
+        os.environ["CY_CONFIG"] = str(self.root / "test-cy.ini")
+        for var in ("FIRESIM_USE_CIRCT", "USE_CHISEL7"):
+            os.environ.pop(var, None)
+        cy = str(ROOT / "setup/cy/bin/cy")
+        probe = (cy, "example", "probe")
+        self.assertIn("firesim-use-circt", self.command(cy, "--flags", "list"))
+        self.assertIn("circt=1 origin=command line chisel=undefined", self.command(*probe))
+        self.assertIn("circt= origin=undefined", self.command("make", "-C", str(folder), "probe"))
+        self.assertFalse(Path(os.environ["CY_CONFIG"]).exists())
+        self.assertIn("circt=0 origin=command line", self.command(*probe, "FIRESIM_USE_CIRCT=0"))
+        with patch.dict(os.environ, FIRESIM_USE_CIRCT="0"):
+            self.assertIn("circt=0 origin=environment", self.command(*probe))
+        self.command(cy, "--flags", "disable", "firesim-use-circt")
+        self.assertIn("circt= origin=command line", self.command(*probe))
+        self.assertIn("circt=1 origin=command line", self.command(*probe, "FIRESIM_USE_CIRCT=1"))
+        self.command(cy, "--flags", "reset", "FIRESIM_USE_CIRCT")
+        self.assertIn("circt=1 origin=command line", self.command(*probe))
+
     def test_cy_flags_and_make_targets(self):
         self.make_checkout()
         folder = self.root / "sims/example"

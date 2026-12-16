@@ -3,7 +3,7 @@
     cy [--archive-after | --no-archive] [FOLDER] [TARGET ...] [VAR=value ...] [make options]
     cy -- [TARGET ...]                                  pass targets to make here
     cy --tree [FOLDER] [--all] [--urls]                    folders, commands, doc links
-    cy --flags [list | enable NAME | disable NAME | reset [NAME]]   (no argument: editor)
+    cy --flags [list | enable NAME | disable NAME | reset [NAME] | --env]   (no argument: editor)
     cy --config [list | KEY [VALUE] | --unset KEY]                (no argument: editor)
     cy --archive [#] [-o FILE] [--max-file SIZE]          # from cy --runs; default 1, the newest
     cy --archive --since 2h [FOLDER] [-o FILE]
@@ -19,6 +19,7 @@ For example, cy verilator config runs the config target in sims/verilator.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -184,8 +185,29 @@ def _folder_block(root, f, label, head, prefix, show_all, doc_ref, o):
 
 # ---- cy --flags / cy --config ---------------------------------------------------------------
 
+def _flag_values(exps: Dict[str, makedb.Experiment]) -> Dict[str, str]:
+    """Resolve explicit choices first, then defaults for variables the caller hasn't set."""
+    states = settings.experiment_states()
+    values = {}
+    for name, exp in exps.items():
+        state = states.get(name)
+        if state is not None:
+            values[exp.var] = exp.on_value if state == "enabled" else ""
+        elif exp.default_on and exp.var not in os.environ:
+            values[exp.var] = exp.on_value
+    return values
+
+
 def cmd_flags(root: str, args: List[str]) -> int:
     exps = makedb.all_experiments(root, repo.make_folders(root))
+    if args == ["--env"]:
+        # Data for env.sh, never shell code. A bare name means unset.
+        for var, value in _flag_values(exps).items():
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", var) or "\n" in value:
+                print(f"cy: invalid environment flag {var!r}", file=sys.stderr)
+                return 2
+            print(f"{var}={value}" if value else var)
+        return 0
     states = settings.experiment_states()
     o = Out()
     c = o.c
@@ -197,10 +219,11 @@ def cmd_flags(root: str, args: List[str]) -> int:
             return 0
         print(f"{c['bold']}Experiments{c['off']}  {c['dim']}(make variables marked EXPERIMENTAL in `make help`; "
               f"stored in {settings.path()}){c['off']}")
+        width = max(16, max(len(e.name) for e in exps.values()))
         for e in exps.values():
             st = states.get(e.name, "default")
             col = {"enabled": c["green"], "disabled": c["red"]}.get(st, c["dim"])
-            print(f"  {e.name:<16} {col}{st:<9}{c['off']} {e.desc}  {c['dim']}[{e.var}]{c['off']}")
+            print(f"  {e.name:<{width}} {col}{st:<9}{c['off']} {e.desc}  {c['dim']}[{e.var}]{c['off']}")
         print(f"\n{c['dim']}cy --flags enable NAME | disable NAME | reset [NAME]{c['off']}")
         return 0
     action = args[0]
@@ -211,11 +234,14 @@ def cmd_flags(root: str, args: List[str]) -> int:
     if not targets:
         print(f"cy --flags {action}: name an experiment ({', '.join(exps) or 'none known'})", file=sys.stderr)
         return 2
+    keys = []
     for name in targets:
         key = _experiment_key(exps, name)
         if not key:
             print(f"cy --flags: no experiment {name!r} (known: {', '.join(exps) or 'none'})", file=sys.stderr)
             return 2
+        keys.append(key)
+    for key in keys:
         settings.set_experiment(key, {"enable": "enabled", "disable": "disabled"}.get(action, "default"))
         print(f"{key}: {settings.experiment_states().get(key, 'default')}")
     return 0
@@ -228,8 +254,8 @@ def _interactive() -> bool:
 def _flags_tui(exps: Dict[str, makedb.Experiment], states: Dict[str, str]) -> int:
     from . import tui
     items = [tui.Item(e.name, e.name, states.get(e.name, "default"), "default", list(settings.STATES),
-                      f"{e.desc}  [{e.var}]  enabled: cy passes {e.var}={e.on_value}; disabled: {e.var}= ; "
-                      f"default: make decides")
+                      f"{e.desc}  [{e.var}]  Enabled exports {e.var}={e.on_value}. Disabled unsets it. "
+                      + ("Default enables it unless overridden." if e.default_on else "Default inherits the environment."))
              for e in exps.values()]
     changed = tui.edit("cy --flags: experiments", items,
                        note=f"Experiments are make variables marked EXPERIMENTAL in `make help`. "
@@ -621,11 +647,7 @@ def _unknown_folder(root: str, name: str) -> int:
 def cmd_make(root: str, folder: str, args: List[str], archive_mode: Optional[bool]) -> int:
     info = makedb.folder_info(root, folder)
     given = {a.split("=", 1)[0] for a in args if "=" in a and not a.startswith("-")}
-    exps: Dict[str, str] = {}
-    for name, state in settings.experiment_states().items():
-        e = info.experiments.get(name)
-        if e and e.var not in given:
-            exps[e.var] = e.on_value if state == "enabled" else ""
+    exps = {k: v for k, v in _flag_values(info.experiments).items() if k not in given}
     if exps:
         shown = ", ".join(f"{k}={v}" if v else f"{k} off" for k, v in exps.items())
         sys.stderr.write(f"cy: experiments: {shown} (cy --flags)\n")
