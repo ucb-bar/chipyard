@@ -119,23 +119,19 @@ class ChipyardSubsystem(implicit p: Parameters) extends BaseSubsystem
     tlBusWrapperLocationMap.lift(loc).foreach { _.clockGroupNode := allClockGroupsNode }
   }
 
-  // Wire L2 performance counters from InclusiveCache to BoomTile TMA devices via BundleBridge.
-  // BundleBridge diplomacy handles cross-hierarchy wiring (through TilePRCIDomain wrappers).
-  // The source is driven from InModuleBody using counters exposed on CoherenceManagerWrapper.
+  // Drive the BoomTile TMA devices' L2 counter inputs via BundleBridge (diplomacy handles the wiring through the
+  // TilePRCIDomain wrappers).
   totalTiles.values.foreach {
     case b: boom.v5.common.BoomTile =>
       b.l2PerfCounterSinkNode.foreach { sinkNode =>
         val sourceNode = BundleBridgeSource[Vec[UInt]](() =>
           Vec(boom.v5.common.BoomPerfCounterConsts.L2_NUM_COUNTERS, UInt(64.W)))
         sinkNode := sourceNode
+        // The L2 performance counters come from ucb-bar's rocket-chip-inclusive-cache, which this setup does not
+        // use: the core's L2 counter inputs read zero.
         InModuleBody {
-          val l2Ref = sifive.blocks.inclusivecache.InclusiveCachePerfCounterRef.counters
-          l2Ref match {
-            case Some(mv) => sourceNode.bundle := mv.getWrappedValue
-            case None =>
-              sourceNode.bundle := VecInit(Seq.fill(
-                boom.v5.common.BoomPerfCounterConsts.L2_NUM_COUNTERS)(0.U(64.W)))
-          }
+          sourceNode.bundle := VecInit(Seq.fill(
+            boom.v5.common.BoomPerfCounterConsts.L2_NUM_COUNTERS)(0.U(64.W)))
         }
       }
     case _ =>

@@ -3,7 +3,7 @@ package chipyard.config
 import org.chipsalliance.cde.config.{Config}
 import freechips.rocketchip.subsystem._
 import freechips.rocketchip.resources.{DTSTimebase}
-import sifive.blocks.inclusivecache.{InclusiveCachePortParameters, L2EarlyAcquireParams, L2RripParams, L2PageAheadParams}
+import sifive.blocks.inclusivecache.{InclusiveCachePortParameters}
 
 // Replaces the L2 with a broadcast manager for maintaining coherence
 class WithBroadcastManager extends Config((site, here, up) => {
@@ -50,9 +50,9 @@ class WithBoomLowLatencyMissPath(
   flowResp: Boolean = true,
   fastPrefetchHit: Boolean = true,
   crossingBuffer: freechips.rocketchip.diplomacy.BufferParams = freechips.rocketchip.diplomacy.BufferParams.default,
-  l2OuterBuffer: InclusiveCachePortParameters = InclusiveCachePortParameters.flowAE.copy(
-    a = freechips.rocketchip.diplomacy.BufferParams.default,
-    d = freechips.rocketchip.diplomacy.BufferParams.default),
+  // MiracleGro registers the L2 outer A/D (flowAE with registered A and D). That is part of their L2 tuning, which this
+  // setup does not take: None leaves the cache's outer buffers unchanged.
+  l2OuterBuffer: Option[InclusiveCachePortParameters] = None,
   cbusCrossing: freechips.rocketchip.prci.ClockCrossingType = freechips.rocketchip.prci.SynchronousCrossing()
 ) extends Config((site, here, up) => {
   case TilesLocated(InSubsystem) => up(TilesLocated(InSubsystem), site) map {
@@ -66,7 +66,7 @@ class WithBoomLowLatencyMissPath(
         crossingType = freechips.rocketchip.prci.SynchronousCrossing(crossingBuffer)))
     case other => other
   }
-  case InclusiveCacheKey => up(InclusiveCacheKey).copy(bufOuterInterior = l2OuterBuffer)
+  case InclusiveCacheKey if l2OuterBuffer.isDefined => up(InclusiveCacheKey).copy(bufOuterInterior = l2OuterBuffer.get)
   case SbusToCbusXTypeKey => cbusCrossing
 })
 
@@ -93,54 +93,17 @@ class WithAsyncResetRocketSubsystem extends Config((_, _, _) => {
   case SubsystemResetSchemeKey => ResetAsynchronous
 })
 
-// L2EarlyAcquire8: reserve two incoming Grant lines per bank before overlapping a victim probe.
-class WithBoomL2EarlyAcquire(holdSlots: Int = 2) extends Config((site, here, up) => {
-  case InclusiveCacheKey => up(InclusiveCacheKey).copy(
-    earlyAcquire = Some(L2EarlyAcquireParams(holdSlots)))
-})
+// The MiracleGro L2 fragments (WithBoomL2EarlyAcquire, WithBoomL2HintDuelRRIP, WithBoomL2ResponseBypass,
+// WithBoomL2PageAhead) need ucb-bar's rocket-chip-inclusive-cache, which this setup does not use: the cache here is the
+// clustered-coherency one (non-last-level probes).
 
-// L2HintDuelRRIP (struct design, l2): 2-bit SRRIP replacement for the L2 (per-line RRPV, a stored per-set victim read
-// alongside the directory, rows owned by the set's ABC MSHR and written back a cycle after it finishes), with prefetch-
-// Hint fills inserted at RRPV 2 or 3 by a per-bank set duel (16 near / 16 far leader sets, a 10-bit PSEL). Core and
-// L1D-prefetch fills insert at 2; core hits go to 0, L1D-prefetch hits to min(age, 1). Must sit LEFT of
-// WithInclusiveCache (which builds InclusiveCacheKey without `up`). hintDuel = false: every Hint fill at 3;
-// (enable = false) builds the parent's LFSR replacement.
-class WithBoomL2HintDuelRRIP(enable: Boolean = true, hintDuel: Boolean = true) extends Config((site, here, up) => {
-  case InclusiveCacheKey => up(InclusiveCacheKey).copy(rrip = if (enable) Some(L2RripParams(hintDuel)) else None)
-})
-
-// L2ResponseBypass (struct design, l2): fastHit -- a clean A-channel hit (AcquireBlock NtoB/NtoT, Get; no probe, no
-// directory write bypass on the set, quiet SourceD) has its D sent to SourceD by the bank scheduler in the
-// directory-result cycle (hit A->D 4 -> 3); fillForward -- a full-block GrantData / AccessAckData refill that is not
-// parked or replayed by L2EarlyAcquire8 is forwarded beat by beat to the inner D the cycle after it arrives (DRAM refill
-// A->D -2), as iter_10's L2FillForward. Must sit LEFT of WithInclusiveCache (which builds InclusiveCacheKey without up).
-class WithBoomL2ResponseBypass(fastHit: Boolean = true, fillForward: Boolean = true) extends Config((site, here, up) => {
-  case InclusiveCacheKey => up(InclusiveCacheKey).copy(fastHit = fastHit, fillForward = fillForward)
-})
-
-// L2PageAhead (struct design, l2): an L2-internal, page-bounded, tagged next-N-line prefetcher (one engine per L2,
-// shared by the banks; L2PageAhead.scala). A bank's core / L1D-prefetch Acquire or Get miss, or the first use of a line
-// the engine prefetched, at offset o of a 4 KiB page lets it prefetch up to line min(o + N, 63) of that page (a 16-entry
-// LRU page table of seen / next / limit). Prefetches are internal Hint PREFETCH_READs through each bank's SinkX (own
-// 1-entry queue behind a 4-entry engine queue): no D, no probe, no Grant hold, nothing on a hit, a Hint fill (TIP, no
-// clients) on a miss; presented only when SinkA was idle the cycle before, >= 8 of the 20 ABC MSHRs are free and < 4
-// hold internal prefetches. Degree N in {0, 1, 2, 4, 8} (start 8): halves / doubles every 256 internal fills by their
-// first-use rate (< 30% / >= 60%); N = 0 re-probes at 1 after 1,024 training events. Must sit LEFT of
-// WithInclusiveCache (which builds InclusiveCacheKey without `up`). (enable = false) builds the parent.
-class WithBoomL2PageAhead(enable: Boolean = true, degree: Int = 8, pages: Int = 16) extends Config((site, here, up) => {
-  case InclusiveCacheKey => up(InclusiveCacheKey).copy(pageAhead = if (enable) Some(L2PageAheadParams(degree, pages)) else None)
-})
-
-// WithMiracleGro: the L2 and memory-system optimizations found by the MiracleGro design-space exploration (the BOOM
-// core half is boom.v5.common.WithMiracleGro). Must sit RIGHT of WithTileBusTracer (WithBoomLowLatencyMissPath sets
-// the tile crossing the tracer's instret mode checks, and the tracer must be left of WithBoomStreamAheadL2Prefetch's
-// prefetchers to trace their Hints) and LEFT of WithNMegaBoomsBigCaches and WithInclusiveCache.
+// WithMiracleGro: the memory-system half of the MiracleGro design-space exploration (the BOOM core half is
+// boom.v5.common.WithMiracleGro), without its L2 features (see above). Must sit RIGHT of WithTileBusTracer
+// (WithBoomLowLatencyMissPath sets the tile crossing the tracer's instret mode checks, and the tracer must be left of
+// WithBoomStreamAheadL2Prefetch's prefetchers to trace their Hints) and LEFT of WithNMegaBoomsBigCaches and
+// WithInclusiveCache.
 class WithMiracleGro extends Config(
   new WithBoomMemIdPool ++                      // MemIdPool (memory_system): unique AXI ID per outstanding DRAM read (16-ID pool, port unchanged)
-  new WithBoomL2ResponseBypass ++               // L2ResponseBypass (l2): clean-hit D from the directory-result cycle; refill beats forwarded to the inner D
-  new WithBoomL2PageAhead ++                    // L2PageAhead (l2): L2-internal page-bounded tagged next-8-line prefetcher, 16-page LRU table, accuracy-throttled degree
-  new WithBoomL2HintDuelRRIP ++                 // L2HintDuelRRIP (l2): 2-bit SRRIP L2 replacement, set-dueled RRPV 2/3 insertion of Hint fills
-  new WithBoomL2EarlyAcquire(holdSlots = 2) ++  // L2EarlyAcquire8 (l2)
-  new WithBoomLowLatencyMissPath ++             // LowLatencyMissPath (memory_system): MSHRs + registered tile crossing + L2 outer A/D registered, E flow
+  new WithBoomLowLatencyMissPath ++             // LowLatencyMissPath (memory_system): BOOM MSHR flags + registered tile crossing (L2 outer buffers unchanged)
   new WithBoomStreamAheadL2Prefetch             // memory_system: StreamAhead (right of WithTileBusTracer, left of WithInclusiveCache)
 )
