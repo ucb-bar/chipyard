@@ -17,6 +17,7 @@ import sifive.blocks.devices.uart._
 import sifive.blocks.devices.spi._
 import sifive.blocks.devices.i2c._
 import sifive.blocks.devices.timer._
+import sifive.blocks.devices.pwm._
 
 import testchipip._
 
@@ -112,6 +113,11 @@ class WithI2C(address: BigInt = 0x10040000) extends Config((site, here, up) => {
   case PeripheryI2CKey => up(PeripheryI2CKey) ++ Seq(
     I2CParams(address = address, controlXType = AsynchronousCrossing(), intXType = AsynchronousCrossing())
   )
+})
+
+class WithPWM(address: BigInt = 0x10050000, ncmp: Int = 4) extends Config((site, here, up) => {
+  case PeripheryPWMKey => up(PeripheryPWMKey) ++ Seq(
+    PWMParams(address = address, ncmp = ncmp))
 })
 
 class WithNoDebug extends Config((site, here, up) => {

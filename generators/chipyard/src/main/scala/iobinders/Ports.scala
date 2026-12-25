@@ -5,6 +5,7 @@ import chisel3.experimental.{Analog}
 import sifive.blocks.devices.uart.{UARTPortIO}
 import sifive.blocks.devices.spi.{SPIFlashParams, SPIPortIO}
 import sifive.blocks.devices.gpio.{GPIOPortIO}
+import sifive.blocks.devices.pwm.{PWMPortIO}
 import testchipip.util.{ClockedIO}
 import testchipip.serdes.{TLSerdesser, SerialIO, SerialTLParams}
 import testchipip.spi.{SPIChipIO}
@@ -48,6 +49,9 @@ case class SPIFlashPort    (val getIO: () => SPIChipIO, val params: SPIFlashPara
 
 case class SPIPort         (val getIO: () => SPIPortIO)
     extends Port[SPIPortIO]
+
+case class PWMPort         (val getIO: () => PWMPortIO, val pwmId: Int)
+    extends Port[PWMPortIO]
 
 case class BlockDevicePort (val getIO: () => ClockedIO[BlockDeviceIO], val params: BlockDeviceConfig)
     extends Port[ClockedIO[BlockDeviceIO]]
