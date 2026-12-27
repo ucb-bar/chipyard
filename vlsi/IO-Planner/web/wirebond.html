@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hammer IO Planner · Wirebond</title>
+  <script src="/web/navigation.js"></script>
+  <script>
+    // Apply the saved palette before the first paint, even while the plan loads.
+    (() => {
+      const key = "io-planner.theme";
+      const system = matchMedia("(prefers-color-scheme: dark)");
+      let preference = "system";
+      function apply(value) {
+        preference = ["light", "dark"].includes(value) ? value : "system";
+        document.documentElement.dataset.theme = preference === "system"
+          ? (system.matches ? "dark" : "light") : preference;
+        const radio = document.querySelector('#theme input[value="' + preference + '"]');
+        if (radio) radio.checked = true;
+      }
+      try { preference = localStorage.getItem(key); } catch {}
+      apply(preference);
+      system.addEventListener("change", () => apply(preference));
+      window.addEventListener("storage", event => {
+        if (event.key === key) apply(event.newValue);
+      });
+      document.addEventListener("DOMContentLoaded", () => {
+        apply(preference);
+        document.getElementById("theme").onchange = event => {
+          apply(event.target.value);
+          try { localStorage.setItem(key, preference); } catch {}
+        };
+      });
+    })();
+  </script>
+  <link rel="stylesheet" href="/web/wirebond.css">
+  <script defer src="/web/wirebond.js"></script>
+  <script defer src="/web/sheet_csv.js"></script>
+  <script defer src="/web/pin_sheet.js"></script>
+</head>
+<body>
+<header>
+  <h1 class="brand">Hammer <span>IO</span> Planner</h1>
+  <span class="mode">Wirebond</span><code id="project"></code>
+  <div id="theme" role="radiogroup" aria-label="Color theme">
+    <label title="Use system theme">
+      <input type="radio" name="theme" value="system" aria-label="System theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3M8 20h8"/></svg>
+    </label>
+    <label title="Light mode">
+      <input type="radio" name="theme" value="light" aria-label="Light mode">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    </label>
+    <label title="Dark mode">
+      <input type="radio" name="theme" value="dark" aria-label="Dark mode">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+    </label>
+  </div>
+  <div class="actions">
+    <button id="sheet" disabled>Pin sheet</button>
+    <button id="fillers" disabled>Edit fillers</button>
+    <button id="undo" disabled>Undo</button>
+    <button id="revert" disabled>Reset edits</button>
+    <button id="build" class="primary" disabled>Save and build</button>
+  </div>
+</header>
+<main>
+  <aside class="left">
+    <h2>Pad map <span id="count" aria-live="polite"></span></h2>
+    <input type="search" id="search" aria-label="Search die" placeholder="Find signal, slot or cell…" aria-describedby="searchHelp">
+    <small id="searchHelp">* any text · ? one character</small>
+    <nav id="edges" aria-label="Edge"></nav>
+    <div id="list"></div>
+  </aside>
+  <section class="stage">
+    <div class="toolbar">
+      <div id="rulerInfo" hidden>
+        <strong id="rulerReadout"></strong>
+        <span>Shift locks axis · Alt ignores edges · Esc clears</span>
+      </div>
+      <code id="size"></code>
+      <select id="inputMode" aria-label="Canvas input mode"></select>
+      <button id="ruler" type="button" title="Measure distance (R)" aria-label="Ruler" aria-keyshortcuts="R" aria-pressed="false" disabled>
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path transform="rotate(-45 10 10)" d="M1 6h18v8H1z M5 6v3 M8 6v5 M11 6v3 M14 6v5"/>
+        </svg><span>Ruler</span>
+      </button>
+      <button id="minus" aria-label="Zoom out">−</button>
+      <button id="plus" aria-label="Zoom in">+</button>
+      <button id="fit" title="Fit die (F)" aria-keyshortcuts="F">Fit die</button>
+    </div>
+    <svg id="die" aria-label="Wirebond pad ring"></svg>
+    <div class="legend">
+      <span class="signal">Signal</span><span class="power">Power</span>
+      <span class="ground">Ground</span><span class="unused">Unused</span>
+      <span class="physical">Corner</span>
+      <span class="filler" id="fillerCount">Fillers</span>
+      <label id="macroToggle" hidden><input type="checkbox" id="macros" checked> <span id="macroCount"></span></label>
+      <label id="gapToggle"><input type="checkbox" id="gaps" checked> <span id="gapCount">Auto fill estimate</span></label>
+    </div>
+  </section>
+  <aside class="right">
+    <h2>Selected cell</h2>
+    <h3 id="selected">Select a pad</h3>
+    <dl id="details"></dl>
+    <div id="sliceNav" hidden>
+      <button id="prevSlice">← Previous</button>
+      <button id="nextSlice">Next →</button>
+    </div>
+    <button id="focus" disabled>Zoom to cell</button>
+    <section id="sliceTools" hidden>
+      <h2 id="sliceSummary"></h2>
+      <p>Shift-click to select adjacent fillers. Change the type to split or group them.</p>
+      <div id="sliceActions"></div>
+    </section>
+    <section id="ringPanel" hidden>
+      <h2><label><input type="checkbox" id="showRing" checked> Power ring</label>
+        <span id="ringLayer"></span></h2>
+      <div id="ringNets"></div>
+      <p id="ringDimensions"></p>
+      <table aria-label="Estimated power ring clearance in microns">
+        <thead><tr><th>Edge</th><th>Margin</th><th>IO depth</th><th>Free</th></tr></thead>
+        <tbody id="ringEdges"></tbody>
+      </table>
+      <p id="ringWarning" class="error"></p>
+      <p>Estimated in µm from the deepest IO on each edge. Click an edge to zoom.</p>
+    </section>
+    <section id="swapPanel">
+      <h2>Swap assignment</h2>
+      <p id="hint">Choose a signal pad on the die or in the list.</p>
+      <select id="target" aria-label="Swap with" disabled></select>
+      <button id="swap" disabled>Swap pads</button>
+    </section>
+    <details class="supplyReview" id="supplyReview" hidden></details>
+    <section>
+      <h2>Hammer export</h2>
+      <p id="source"></p>
+      <div id="files"></div>
+    </section>
+  </aside>
+</main>
+<div id="sliceMenu" hidden aria-label="Filler actions"></div>
+<dialog id="pinSheet" aria-labelledby="sheetTitle">
+  <div class="sheetHeading">
+    <h3 id="sheetTitle">Pin sheet</h3>
+    <span id="sheetStats"></span>
+    <button id="copyRows">Copy rows</button>
+    <button id="clearPins">Clear signals</button>
+    <button id="manageMasters">Supply masters</button>
+    <button id="generateSupplies">Generate supply pads</button>
+    <button id="newPad">+ Add pad</button>
+  </div>
+  <div class="sheetFilters">
+    <select id="sheetSide" aria-label="Filter edge">
+      <option value="">All edges</option><option>N</option><option>E</option><option>S</option><option>W</option>
+    </select>
+    <select id="sheetKind" aria-label="Filter rows">
+      <option value="">All pads</option><option value="gpio">GPIO only</option>
+      <option value="power">Supplies</option><option value="attached">Pads with attached fillers</option>
+      <option value="filled">All IO fillers</option>
+    </select>
+    <select id="fillerSource" aria-label="Filter filler source" hidden>
+      <option value="">All sources</option><option>Attached</option><option>Fixed</option>
+      <option>Auto estimate</option><option>Preview only</option>
+    </select>
+    <input id="sheetSearch" type="search" placeholder="Find slot, pin or cell…" aria-label="Search sheet" title="Search anywhere · * matches any text · ? matches one character">
+    <span id="sheetFilterCount"></span>
+    <button id="downloadSheet" title="Download all matching rows across pages">Download CSV</button>
+    <input id="sheetFile" type="file" accept=".csv,text/csv" hidden>
+    <button id="uploadSheet" title="Validate CSV edits and merge them into this draft">Upload CSV</button>
+  </div>
+  <p id="padHelp">Enter an existing signal to swap it, or paste tab-separated rows. CSV matches pads by slot. Keep the slot column and leave instance blank for automatic naming.</p>
+  <div class="sheetGrid" id="padGrid">
+    <table>
+      <thead><tr><th>Slot</th><th>Pin name</th><th>Direction</th><th>IO cell</th><th>Instance</th>
+        <th title="Left on N/S, below on E/W">Before</th><th title="Right on N/S, above on E/W">After</th><th title="Move added pads to a new edge or position">Position</th><th></th>
+      </tr></thead>
+      <tbody id="sheetRows"></tbody>
+    </table>
+  </div>
+  <p id="fillerHelp" hidden>Innovus places automatic estimates. Edit type or master to override a slice.
+    In CSV, set source to Fixed to pin an estimate, or Auto estimate to release a gap override.</p>
+  <div class="sheetGrid" id="fillerGrid" hidden>
+    <table aria-label="IO fillers">
+      <thead><tr><th>Edge</th><th>Offset (µm)</th><th>Source</th><th>Filler type</th><th>Location</th>
+        <th>Instance or slice</th><th>Master</th><th>On die</th></tr></thead>
+      <tbody id="fillerRows"></tbody>
+    </table>
+    <p id="fillerEmpty" hidden></p>
+  </div>
+  <div id="fillerPages" hidden>
+    <button id="prevFillerPage">← Previous</button>
+    <span id="fillerPage"></span>
+    <button id="nextFillerPage">Next →</button>
+  </div>
+  <datalist id="signalNames"></datalist>
+  <datalist id="sliceNames"></datalist>
+  <div id="sheetFills"></div>
+  <details class="fixedFillers" id="sheetFixed"></details>
+  <p id="sheetKey"></p>
+  <details class="supplyReview" id="sheetReview" hidden></details>
+  <p id="sheetNotice" role="status" hidden></p>
+  <p class="error" id="sheetError" role="alert"></p>
+  <div class="dialogButtons">
+    <span class="autosave" role="status"></span>
+    <p>New pins and changed IO cells must match the synthesized design before P&amp;R.</p>
+    <button id="cancelSheet">Cancel</button>
+    <button id="applySheet">Apply to plan</button>
+  </div>
+</dialog>
+<dialog id="masterDialog" aria-labelledby="masterTitle">
+  <div class="sheetHeading">
+    <h3 id="masterTitle">Supply masters</h3>
+    <span>Project catalog</span>
+    <input id="masterFile" type="file" accept=".csv,text/csv" hidden>
+    <button id="masterTemplate">Download CSV template</button>
+    <button id="importMasters">Import CSV</button>
+    <button id="exportMasters">Export CSV</button>
+    <button id="newMaster">+ Add master</button>
+  </div>
+  <p>Use one row per master and enter R0 dimensions in µm. The <code>direction</code> column
+    identifies the rail as <code>power</code> or <code>ground</code>. CSV import appends new masters.</p>
+  <div class="railTable">
+    <table>
+      <thead><tr><th>Master</th><th>Rail</th><th>Domain</th><th>Direction</th><th>Width</th><th>Height</th>
+        <th id="masterActions" aria-label="Actions"></th></tr></thead>
+      <tbody id="masterRows"></tbody>
+    </table>
+  </div>
+  <p>Reassign pads before removing a master they use.</p>
+  <p class="error" id="masterError" role="alert"></p>
+  <div class="dialogButtons">
+    <p>Apply the pin sheet and use Save and build to keep this catalog.</p>
+    <button id="cancelMasters">Cancel</button>
+    <button id="applyMasters">Apply to sheet</button>
+  </div>
+</dialog>
+<dialog id="supplyDialog" aria-labelledby="supplyTitle">
+  <h3 id="supplyTitle">Generate supply pads</h3>
+  <p>Set the total number of pads on each rail. Existing pads count toward the target and stay in place in the sequence. The new pads use the selected masters.</p>
+  <div class="railTable">
+    <table>
+      <thead><tr><th>Rail</th><th>Net hint</th><th>Master for new pads</th><th>Existing</th>
+        <th>Target</th><th>Peak mA</th><th>mA / pad</th><th>Add</th></tr></thead>
+      <tbody id="supplyRows"></tbody>
+    </table>
+  </div>
+  <p>Optional sizing rounds peak current divided by your per-pad limit up to a whole pad. Leave both currents blank for manual counts. Net hints do not change wiring.</p>
+  <fieldset id="supplyEdges"><legend>Distribute on</legend>
+    <label><input type="checkbox" value="N" checked> North</label>
+    <label><input type="checkbox" value="E" checked> East</label>
+    <label><input type="checkbox" value="S" checked> South</label>
+    <label><input type="checkbox" value="W" checked> West</label>
+  </fieldset>
+  <label><input type="checkbox" id="pairSupplies" checked> Place matching new power and ground pads next to each other in the same domain</label>
+  <p class="error" id="supplyError" role="alert"></p>
+  <div class="dialogButtons">
+    <p>Review ESD, package limits and current sharing before signoff.</p>
+    <button id="cancelSupplies">Cancel</button>
+    <button id="addSupplies">Add to sheet</button>
+  </div>
+</dialog>
+<dialog id="changeFiller" aria-labelledby="changeTitle">
+  <h3 id="changeTitle">Change filler type</h3>
+  <p id="changeSummary"></p>
+  <label for="fillerType">Filler type</label>
+  <select id="fillerType" autofocus></select>
+  <p id="fillerMaster"></p>
+  <p id="fillerFitHint" hidden>Shift-click adjacent fillers to select a span that fits a whole number of the desired cells.</p>
+  <div class="dialogButtons">
+    <button id="cancelType">Cancel</button>
+    <button id="applyType" disabled>Apply to plan</button>
+  </div>
+</dialog>
+<dialog id="fillerDialog" aria-labelledby="fillerTitle">
+  <h3 id="fillerTitle">Edit fillers</h3>
+  <label for="site">Location</label>
+  <select id="site"></select>
+  <label id="disableFillLabel" hidden><input type="checkbox" id="disableFill"> Disable Innovus gap filling</label>
+  <p id="siteHint"></p>
+  <h2 id="sequenceTitle"></h2>
+  <div id="sequence"></div>
+  <button id="addSlice">+ Add slice</button>
+  <details class="fixedFillers" id="fixed"></details>
+  <p id="fillerError" class="error" role="alert"></p>
+  <span class="autosave" role="status"></span>
+  <div class="dialogButtons">
+    <button id="restoreSite">Restore default</button>
+    <button id="cancelFillers">Cancel</button>
+    <button id="applyFillers">Apply to plan</button>
+  </div>
+</dialog>
+<footer><span id="status" role="status">Loading project…</span><span class="autosave" role="status"></span><span id="pointer"></span></footer>
+</body>
+</html>

@@ -12,14 +12,23 @@ sim_dir=$(abspath .)
 #########################################################################################
 # include shared variables
 #########################################################################################
-include $(vlsi_dir)/tutorial.mk
+tech_name          ?= sky130
+ifeq ($(tech_name),asap7)
+# The example floorplan targets TinyRocket. Keep technology-specific SRAM
+# wrappers and Hammer outputs separate even when both flows use this config.
+CONFIG             ?= TinyRocketConfig
+generated_src_name ?= generated-src/asap7
+# Preserve existing version 27 runs and keep timing, GDS and tool caches separate.
+export ASAP7_SC_VERSION ?= 28
+VLSI_OBJ_DIR       ?= $(if $(filter 27,$(ASAP7_SC_VERSION)),build/asap7,build/asap7-v$(ASAP7_SC_VERSION))
+SRAM_OBJ_DIR       ?= $(OBJ_DIR)
+endif
 include $(base_dir)/variables.mk
 
 #########################################################################################
 # vlsi types and rules
 #########################################################################################
 sim_name           ?= vcs # needed for GenerateSimFiles, but is unused
-tech_name          ?= asap7
 tech_dir           ?= $(if $(filter $(tech_name),sky130 asap7 nangate45),\
                         $(shell python3 -c "import os, hammer.technology.$(tech_name);\
 						print(os.path.dirname(hammer.technology.$(tech_name).__file__))"),\
@@ -35,12 +44,28 @@ else
 endif
 
 ENV_YML            ?= $(vlsi_dir)/env.yml
-TECH_CONF          ?= example-$(tech_name).yml
+ifeq ($(tech_name),asap7)
+# make tech_name=asap7 par (Genus / Innovus)
+TECH_CONF          ?= example-asap7.yml
 TOOLS_CONF         ?= example-tools.yml
+HAMMER_EXEC        ?= ./hammer-driver-asap7
+else
+# For Sky130, pick ONE flow below by (un)commenting its block.
+#
+# Cadence flow (Genus / Innovus / Pegasus). The tech conf also overrides most
+# tool choices/versions in example-tools.yml. Use example-$(tech_name)-cadence.yml
+# for the Caravel-sized chip instead of the larger one.
+TECH_CONF          ?= example-$(tech_name)-larger-cadence.yml
+TOOLS_CONF         ?= example-tools.yml
+HAMMER_EXEC        ?= ./hammer-driver-cadence
+#
+# Open-source flow (Yosys / OpenROAD / KLayout or Magic / Netgen):
+# TECH_CONF          ?= example-$(tech_name)-openroad.yml
+# TOOLS_CONF         ?= example-openroad.yml
+# HAMMER_EXEC        ?= ./hammer-driver-openroad
+# ENABLE_YOSYS_FLOW  ?= 1
+endif
 INPUT_CONFS        ?= $(TOOLS_CONF) $(TECH_CONF)
-HAMMER_EXEC        ?= $(if $(filter $(tech_name),sky130),\
-                        ./example-vlsi-sky130,\
-                        ./example-vlsi)
 VLSI_TOP           ?= $(TOP)
 VLSI_MODEL_DUT_NAME ?= chiptop0
 # If overriding, this should be relative to $(vlsi_dir)
@@ -58,7 +83,11 @@ endif
 .PHONY: default all
 default: all
 
+ifeq ($(tech_name),asap7)
+all: par
+else
 all: drc lvs
+endif
 
 #########################################################################################
 # import other necessary rules and variables
@@ -93,6 +122,7 @@ endif
 #########################################################################################
 SRAM_GENERATOR_CONF = $(OBJ_DIR)/sram_generator-input.yml
 SRAM_CONF=$(OBJ_DIR)/sram_generator-output.json
+SRAM_OBJ_DIR ?= $(build_dir)
 
 ## SRAM Generator
 .PHONY: sram_generator srams
@@ -108,8 +138,7 @@ $(SRAM_GENERATOR_CONF): $(SMEMS_HAMMER)
 	echo "vlsi.inputs.sram_parameters_meta: [\"transclude\", \"json2list\"]" >> $@
 
 $(SRAM_CONF): $(SRAM_GENERATOR_CONF)
-	cd $(vlsi_dir) && $(HAMMER_EXEC) -e $(ENV_YML) $(foreach x,$(INPUT_CONFS) $(SRAM_GENERATOR_CONF), -p $(x)) --obj_dir $(build_dir) sram_generator
-	cd $(vlsi_dir) && cp output.json $@
+	cd $(vlsi_dir) && $(HAMMER_EXEC) -e $(ENV_YML) $(foreach x,$(INPUT_CONFS) $(SRAM_GENERATOR_CONF), -p $(x)) --obj_dir $(SRAM_OBJ_DIR) -o $@ sram_generator
 
 #########################################################################################
 # synthesis input configuration

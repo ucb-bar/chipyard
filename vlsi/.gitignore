@@ -5,3 +5,29 @@ build
 src/test/output-*.json
 generated-src
 output.json
+
+# Hammer is managed as a standalone clone, not a submodule.
+/hammer/
+
+# Local ASAP7 checkout
+/pdks/asap7/
+
+# Open-source tool conda envs (see example-openroad.yml) and CI-created PDK/macros/config
+/.conda-*/
+/.sky130-pdk/
+/sram22_sky130_macros/
+/tutorial.yml
+
+# Hammer IO Planner. The build and Python cache rules above apply here too.
+# Generated IO placements, Hammer exports, bump edits and local drafts.
+/IO-Planner/out/
+/IO-Planner/**/*.slots.yml
+/IO-Planner/**/.padring_*.yml
+/IO-Planner/**/.io-planner_*.yml
+/IO-Planner/.pytest_cache/
+
+# Legacy planner outputs containing foundry geometry or rule values.
+/IO-Planner/**/ChipTop.pins.json
+/IO-Planner/**/biome.tech.json
+/IO-Planner/**/io-planner.tech.json
+/IO-Planner/**/drc.yml

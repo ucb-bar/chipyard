@@ -1,0 +1,2481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hammer IO Planner · IO Router</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+  <script src="yaml_edit.js"></script>
+  <script src="navigation.js"></script>
+  <script src="settings_form.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="io-planner.css">
+  <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
+  <style>
+    /* cell and net colours (semantic; the floorplanner uses the same) */
+    :root {
+      --k-pad: #3b82f6;
+      --k-vdd: #ef4444;
+      --k-vddio: #f59e0b;
+      --k-poc: #a855f7;
+      --k-rte: #10b981;
+      --k-cut: #94a3b8;
+      --k-corner: #22d3ee;
+      --k-filler: #3a3d43;
+      --k-gnd: #38bdf8;
+      --k-vss: #22c55e;
+      --k-signal-bump: #3b82f6;
+      --k-trace: #f472b6;
+      --rats: #00f0ff;
+      --danger: var(--bad);
+      --warn-c: var(--warn);
+    }
+    .status-block { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 3px; }
+    .status-block:not(:has(.msg)) { display: none; }
+    .details { line-height: 1.5; }
+    .details .muted { color: var(--ink-2); }
+    .details dl { display: grid; grid-template-columns: 84px 1fr; gap: 1px 8px; }
+    .details dt { color: var(--ink-2); }
+    .details dd { word-break: break-all; }
+    /* Planner settings under the canvas. The bar between them drags to resize; click it (or
+       drag it all the way down) to fold the settings away and give the chip the space. */
+    .drawer { height: 38vh; max-height: 85vh; display: flex; flex-direction: column; background: var(--chrome); flex-shrink: 0; }
+    .drawer.collapsed { height: auto !important; }
+    .drawer.collapsed .drawer-body { display: none; }
+    .drawer-grip {
+      height: 12px; flex-shrink: 0; cursor: ns-resize;
+      border-top: 1px solid var(--rule);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    }
+    .drawer-grip::before, .drawer-grip::after { content: ""; width: 34px; height: 2px; border-radius: 1px; background: var(--ink-3); }
+    .drawer-grip:hover::before, .drawer-grip:hover::after, .drawer.dragging .drawer-grip::before, .drawer.dragging .drawer-grip::after { background: var(--accent); }
+    .drawer-head { display: flex; align-items: center; gap: 10px; padding: 0 10px 6px 8px; min-height: 34px; }
+    .drawer-head .grow { flex: 1; }
+    .dtabs { display: flex; gap: 2px; }
+    .dtab { font: inherit; font-weight: 600; padding: 4px 8px; border: none; border-radius: 4px; background: none; color: var(--ink-2); cursor: pointer; }
+    .dtab:hover { color: var(--ink); }
+    .dtab.on { color: var(--ink); background: var(--chrome-2); }
+    .pane-actions { display: flex; align-items: center; gap: 8px; }
+    .pane-actions[hidden], .pane[hidden] { display: none; }
+    #routeMessages { flex-direction: row; gap: 14px; }
+    .drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    /* Routing: settings on the left, every strap in a table on the right */
+    #pane-routing { flex-direction: row; }
+    .route-form { width: 360px; flex-shrink: 0; padding: 10px 14px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    .route-form .pair { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; }
+    .route-form .pair > *, .route-form .stack > select { width: 100%; min-width: 0; max-width: none; }
+    .route-form .pair input:disabled { opacity: 0.4; }
+    .route-form .pair input.bad { border-color: var(--bad, #d33); outline: 1px solid var(--bad, #d33); }
+    .nc-head { display: flex; align-items: center; justify-content: space-between; }
+    .nc-head .btn { height: 24px; padding: 0 8px; }
+    .nc { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; }
+    .nc-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 28px; gap: 6px; }
+    .nc-row > * { width: 100%; min-width: 0; max-width: none; }
+    .nc-row .btn { padding: 0; color: var(--ink-2); }
+    .nc textarea { white-space: pre-wrap; min-height: 44px; height: 44px; }
+    .nc input.bad { border-color: var(--bad, #d33); outline: 1px solid var(--bad, #d33); }
+    #ncList { display: flex; flex-direction: column; gap: 6px; }
+    #ncList:empty { display: none; }
+    .route-table { flex: 1; min-width: 0; max-height: none; overflow: auto; }
+    .route-table th { padding: 6px 8px; }
+    .route-table td { padding: 3px 8px; white-space: nowrap; }
+    .route-table td.why { white-space: normal; color: var(--ink-2); min-width: 180px; }
+    .route-table tbody tr { cursor: pointer; }
+    .route-table tbody tr:hover td { background: var(--chrome-2); }
+    .route-table tbody tr.sel td { background: rgba(0, 229, 240, 0.12); }
+    .route-table .st-ok { color: var(--ok); }
+    .route-table .st-bad { color: var(--bad); }
+    .route-table .empty td { color: var(--ink-2); cursor: default; padding: 10px 8px; }
+    .drawer-msgs { padding: 6px 14px; border-bottom: 1px solid var(--rule); max-height: 35%; overflow-y: auto; }
+    .drawer-msgs:not(:has(.msg)) { display: none; }
+    #configText:focus-visible { outline: none; }
+    #configText { flex: 1; border: none; border-radius: 0; resize: none; padding: 10px 14px; font-size: 12.5px; line-height: 1.6; background: var(--canvas); }
+    /* Planner settings as a form: one card per part of io-planner.yml */
+    .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+    .seg button { font: inherit; font-size: 12px; padding: 3px 9px; border: none; background: none; color: var(--ink-2); cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--rule); }
+    .seg button.on { background: var(--chrome-2); color: var(--ink); }
+    #settingsDirty { color: var(--warn); font-size: 12px; }
+    .sf { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 16px; display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-content: start; background: var(--canvas); }
+    .sf-card { border: 1px solid var(--rule); border-radius: 6px; background: var(--chrome); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .sf-card h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
+    .sf-card .sub { color: var(--ink-3); font-size: 11.5px; margin: -2px 0 2px; font-family: var(--font-id); word-break: break-all; }
+    .sf-foot { grid-column: 1 / -1; color: var(--ink-3); font-size: 12px; }
+    .view-wrapper { flex: 1; position: relative; overflow: hidden; }
+    #view { width: 100%; height: 100%; display: block; background: var(--canvas); cursor: grab; }
+    #view.panning { cursor: grabbing; }
+    #view .cell { stroke: #000; }
+    #view .cell:hover, #view .cell.selected { stroke: #fff; }
+    #view .flag { fill: none; stroke: var(--bad); }
+    #view .pr:hover { stroke: #fff; }
+    #view text { fill: #c9ccd1; font-family: var(--font-ui); pointer-events: none; }
+    /* layer toggles, top right of the canvas */
+    .layer-bar { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 6; }
+    .layer-bar .layer-title { display: none; }
+    .layer-btn {
+      font: 500 12px var(--font-ui);
+      width: 46px; height: 26px;
+      border-radius: 4px;
+      border: 1px solid var(--rule);
+      background: var(--chrome);
+      color: var(--ink-3);
+      cursor: pointer;
+    }
+    .layer-btn small { display: none; }
+    .layer-btn.on { color: var(--ink); border-color: var(--ink-3); }
+    .layer-btn:hover { border-color: var(--accent); }
+    .empty-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink-2); pointer-events: none; }
+  </style>
+</head>
+<body>
+
+  <div class="sidebar">
+    <div class="brand">
+      <span class="name">Hammer IO Planner</span><span class="page">IO Router</span>
+    </div>
+    <div class="status-block">
+      <div class="messages" id="messages"></div>
+      <div class="messages" id="pinMessages"></div>
+    </div>
+
+    <details class="section" open>
+      <summary>View</summary>
+      <div class="section-body">
+        <div class="row"><label for="fillerMode">Fillers</label>
+          <select id="fillerMode">
+            <option value="individual" selected>Each cell</option>
+            <option value="merged">One per gap</option>
+            <option value="hidden">Hidden</option>
+          </select></div>
+        <div class="row"><label for="pinMode">Pins</label>
+          <select id="pinMode">
+            <option value="bump" selected>Bump-side</option>
+            <option value="off">Hidden</option>
+          </select></div>
+        <div class="row"><label for="ratsMode">Rats nest</label>
+          <select id="ratsMode">
+            <option value="off" selected>On hover</option>
+            <option value="all">All signals</option>
+          </select></div>
+        <div class="row"><label for="showLabels">Signal labels</label><input type="checkbox" id="showLabels" checked></div>
+        <div class="row"><label for="showPower">Core power ring</label><input type="checkbox" id="showPower" checked></div>
+        <div class="row"><label for="showRoutes">Routes</label><input type="checkbox" id="showRoutes" checked></div>
+        <div class="row" title="How solid the routes are drawn. Hold R over the layout to see under them."><label for="routeOpacity">Route opacity</label>
+          <input type="range" id="routeOpacity" min="15" max="100" step="5" value="85" style="width:120px"></div>
+        <div class="row"><label for="showChannels">Channel loads</label><input type="checkbox" id="showChannels"></div>
+        <div class="row"><label for="showBumps">Bumps</label><input type="checkbox" id="showBumps" checked></div>
+        <div class="row"><label for="showBumpLabels">Bump labels</label><input type="checkbox" id="showBumpLabels" checked></div>
+        <div class="row"><label for="showFlags">Mark off-grid and overlaps</label><input type="checkbox" id="showFlags" checked></div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </details>
+
+    <details class="section" open>
+      <summary>Selection</summary>
+      <div class="section-body"><div class="details" id="details"><span class="muted">Click a cell or bump.</span></div></div>
+    </details>
+
+    <details class="section">
+      <summary>Edges</summary>
+      <div class="section-body">
+        <div class="table-wrapper"><table>
+          <thead><tr><th>Edge</th><th class="num">Cells</th><th class="num">Gap min</th><th class="num">Gap max</th><th class="num">Off-grid</th></tr></thead>
+          <tbody id="edgeTable"></tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section">
+      <summary>Bumps</summary>
+      <div class="section-body">
+        <div class="table-wrapper"><table>
+          <thead><tr><th>Net</th><th class="num">On die</th><th class="num">Off die</th></tr></thead>
+          <tbody id="bumpTable"></tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section">
+      <summary>Fillers</summary>
+      <div class="section-body">
+        <div class="table-wrapper"><table>
+          <thead><tr><th>Cell</th><th class="num">Left</th><th class="num">Top</th><th class="num">Right</th><th class="num">Bottom</th></tr></thead>
+          <tbody id="fillerTable"></tbody>
+        </table></div>
+      </div>
+    </details>
+
+  </div>
+
+  <div class="main-content">
+    <div class="toolbar">
+      <button class="tool-btn" id="reloadIO" onclick="reloadIO()" title="Reload the ring (out/ChipTop.refined.io) and the routes (build/routes.json); routes older than the ring are cleared">Reload</button>
+      <span class="tool-sep"></span>
+      <span class="readout" id="coords"></span>
+      <span class="grow"></span>
+      <select id="inputMode" aria-label="Canvas input mode"></select>
+      <button class="tool-btn" onclick="zoomBy(1/1.5)" title="Zoom out">−</button>
+      <button class="tool-btn" onclick="zoomBy(1.5)" title="Zoom in">+</button>
+      <button class="tool-btn" onclick="fitView()" title="Fit die (F)" aria-keyshortcuts="F">Fit</button>
+    </div>
+    <div class="view-wrapper" id="viewWrapper">
+      <svg id="view" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="layer-bar" id="layerBar"></div>
+      <div class="tooltip" id="tooltip"></div>
+      <div class="empty-state" id="emptyState">No ring yet. Build one in the IO Floorplanner.</div>
+    </div>
+    <!-- Bottom drawer: Routing and Planner settings. Drag the bar to resize, click it to fold away. -->
+    <section class="drawer" id="settingsDrawer">
+      <div class="drawer-grip" id="drawerGrip" title="Drag to resize, click to fold away"></div>
+      <div class="drawer-head">
+        <div class="dtabs">
+          <button class="dtab on" data-pane="routing">Routing</button>
+          <button class="dtab" data-pane="settings">Planner settings</button>
+        </div>
+        <span class="grow"></span>
+        <span class="pane-actions" data-pane="routing">
+          <span class="messages" id="routeMessages"></span>
+          <button class="btn primary" id="routeBtn" onclick="runRoute()">Route</button>
+        </span>
+        <span class="pane-actions" data-pane="settings" hidden>
+          <span id="settingsDirty"></span>
+          <span class="seg" title="Edit as fields or as the YAML text"><button type="button" data-mode="form">Fields</button><button type="button" data-mode="text">YAML</button></span>
+          <span class="id note">Project YAML</span>
+          <button class="btn primary" onclick="saveSettings()" title="Save the project YAML and rebuild the ring. Press Route to update the routes (Ctrl+S)">Save</button>
+          <button class="btn" onclick="resetConfig()" title="Discard unsaved edits and reload the project YAML">Reload</button>
+        </span>
+      </div>
+      <div class="drawer-body">
+        <div class="pane" id="pane-routing">
+          <div class="route-form">
+            <div class="stack"><label for="rEngine">Router</label>
+              <select id="rEngine"><option value="topo">Plan all, then draw</option><option value="grid">One at a time</option></select></div>
+            <div class="stack"><label for="rLayer">Layer</label><input type="text" id="rLayer" value="" style="width:80px"></div>
+            <div class="stack"><label for="rWidthMode">Strap width</label>
+              <div class="pair">
+                <select id="rWidthMode"><option value="min">Min width</option><option value="pin">Pin width</option><option value="um">Custom</option></select>
+                <input type="number" id="rWidth" min="0" step="0.001" placeholder="µm">
+              </div></div>
+            <div class="stack"><label for="rAlign">Attach to pin</label>
+              <select id="rAlign"><option value="edge">At a pin edge</option><option value="center">At the pin centre</option></select></div>
+            <div class="stack"><label for="rSpaceMode">Spacing</label>
+              <div class="pair">
+                <select id="rSpaceMode"><option value="rule">By rule</option><option value="um">Custom</option></select>
+                <input type="number" id="rSpace" min="0" step="0.001" placeholder="µm">
+              </div></div>
+            <div class="stack"><label for="rSigMode">Signals</label>
+              <div class="pair">
+                <select id="rSigMode"><option value="min">Min width</option><option value="um">Custom</option><option value="off">Don't route</option></select>
+                <input type="number" id="rSigWidth" min="0" step="0.001" placeholder="µm">
+              </div></div>
+            <div class="stack"><label for="rMinRun">Shortest run</label>
+              <div class="pair"><span class="note">before a turn</span><input type="number" id="rMinRun" min="0" step="0.1" placeholder="µm"></div></div>
+            <div class="stack"><label for="rPinRun">Straight run</label>
+              <div class="pair"><span class="note">into the pin</span><input type="number" id="rPinRun" min="0" step="0.1" placeholder="µm"></div></div>
+            <div class="stack"><label for="rBumpStrap">Bump straps</label>
+              <div class="pair"><span class="note">width, 0 for none</span><input type="number" id="rBumpStrap" min="0" step="0.1" placeholder="µm"
+                title="A vertical strap down each column of power bumps, cut between different nets"></div></div>
+            <div class="stack">
+              <div class="nc-head"><label>Net classes</label><button class="btn" id="ncAdd" type="button">Add class</button></div>
+              <div id="ncList"></div>
+              <div class="note">Width per net, first match wins. * matches anything. Nets in no class use the widths above.</div>
+            </div>
+            <div class="messages" id="rWidthError"></div>
+            <div class="note" id="rRules"></div>
+            <div class="messages" id="routeRunMessages"></div>
+          </div>
+          <div class="route-table table-wrapper">
+            <table>
+              <thead><tr><th>Cell</th><th>Pin</th><th>To</th><th>Shape</th><th>Class</th><th class="num">Width</th><th class="num">Length</th><th>Status</th></tr></thead>
+              <tbody id="routeTable"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pane" id="pane-settings" hidden>
+          <div class="messages drawer-msgs" id="configMessages"></div>
+          <div class="sf" id="settingsForm"></div>
+          <textarea id="configText" spellcheck="false" hidden></textarea>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Load the active project used by io_ring.py.
+    const CONFIG_FILE = "/api/config";
+
+    const EDGES = ["left", "top", "right", "bottom"];
+    const CORNERS = ["topleft", "topright", "bottomleft", "bottomright"];
+    // What each IO cell is: [cell name or prefix, kind], first match wins. Set from the Hammer plugin
+    // (io-planner.io.edges, io-planner.cells.*) when the config loads, with the filler prefix and corner cell.
+    let KINDS = [], FILLER_PREFIX = "", CORNER_CELL = "";
+
+    // The project defines power ring nets from inner to outer, dimensions in µm,
+    // and the routing layer for each side of the core.
+    const TECH_URL = "/api/tech";   // server.py reads the library live from the tech JSON and its LEFs
+
+    // ============================ CORE (pure) ============================
+    // Match the integer database units used by the ring generator.
+
+
+    // Bumps: Hammer's vlsi.inputs.bumps.assignments placed on the planner's fitted grid.
+    // Returns null when there are no assignments.
+    function bumpsFromPlanner(raw, tech) {
+      const assignments = configGet(raw, "vlsi.inputs.bumps.assignments");
+      if (!assignments || !assignments.length) return null;
+      const need = key => {
+        const v = configGet(raw, key);
+        if (v === undefined) throw new Error(`bump assignments are loaded, but ${key} is missing`);
+        return v;
+      };
+      const lib = (key, fromTech) => {
+        const v = configGet(raw, key) ?? fromTech;
+        if (v === undefined || v === null) throw new Error(`no ${key}: the library data (from the bump LEF) didn't load; see the IO Cell Pins box`);
+        return v;
+      };
+      // Hammer's bump grid (vlsi.inputs.bumps.*): centred on the die, then shifted by the
+      // global offsets; each bump is placed by its centre (create_bump -location_type cell_center).
+      const num = key => { const v = Number(need(key)); if (!Number.isFinite(v)) throw new Error(`${key} must be a number`); return v; };
+      const opt = (key, d) => { const v = configGet(raw, key); return v === undefined ? d : Number(v); };
+      const nx = num("vlsi.inputs.bumps.x"), ny = num("vlsi.inputs.bumps.y");
+      const pitchX = opt("vlsi.inputs.bumps.pitch_x", opt("vlsi.inputs.bumps.pitch", NaN));
+      const pitchY = opt("vlsi.inputs.bumps.pitch_y", opt("vlsi.inputs.bumps.pitch", NaN));
+      if (!Number.isFinite(pitchX) || !Number.isFinite(pitchY)) throw new Error("bump assignments are loaded, but vlsi.inputs.bumps.pitch_x / pitch_y (or pitch) is missing");
+      const tops = (configGet(raw, "vlsi.inputs.placement_constraints") || []).filter(c => c.type === "toplevel");
+      if (tops.length !== 1) throw new Error("the bump grid is centred on the die, so it needs the toplevel placement constraint");
+      const dieW = Number(tops[0].width), dieH = Number(tops[0].height);
+      return {
+        assignments, nx, ny, pitchX, pitchY,
+        firstX: (dieW - (nx - 1) * pitchX) / 2 + opt("vlsi.inputs.bumps.global_x_offset", 0),
+        firstY: (dieH - (ny - 1) * pitchY) / 2 + opt("vlsi.inputs.bumps.global_y_offset", 0),
+        size: Number(lib("io-planner.bumps.size", tech && tech.bump && tech.bump.size[0])),
+        point: "center",
+        shape: configGet(raw, "io-planner.bumps.shape") || "circle",
+        outline: bumpOutline(configGet(raw, "io-planner.bumps.outline") ?? (tech && tech.bump ? tech.bump.outline : null))
+      };
+    }
+
+    // io-planner.bumps.outline: polygon points [x, y] in um from the bump's lower-left corner.
+    function bumpOutline(points) {
+      if (points === undefined || points === null) return null;
+      const ok = Array.isArray(points) && points.length >= 3 &&
+        points.every(p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(Number(v))));
+      if (!ok) throw new Error("io-planner.bumps.outline must be a list of [x, y] points (at least 3)");
+      return points.map(([x, y]) => [Number(x), Number(y)]);
+    }
+
+    // io-planner.yml (already parsed) + the library data (/api/tech, read live from the LEFs)
+    // -> the settings the viewer uses. A geometry value written in io-planner.yml wins.
+    function configFromPlanner(raw, tech) {
+      const need = key => {
+        const v = configGet(raw, key);
+        if (v === undefined) throw new Error(`missing ${key}`);
+        return v;
+      };
+      const io = (tech && tech.io) || {};
+      const lib = (key, fromTech) => {
+        const v = configGet(raw, key) ?? fromTech;
+        if (v === undefined || v === null) throw new Error(`no ${key}: the library data (from the IO LEF) didn't load; see the IO Cell Pins box`);
+        return v;
+      };
+      const tops = (need("vlsi.inputs.placement_constraints") || []).filter(c => c && c.type === "toplevel");
+      if (tops.length !== 1) throw new Error(`vlsi.inputs.placement_constraints (from io-planner.hammer_configs) needs exactly one entry with type: toplevel, found ${tops.length}`);
+      const nameToCell = Object.entries(configGet(raw, "io-planner.view.name_to_cell") || {})
+        .sort((a, b) => b[0].length - a[0].length);   // longest prefix wins
+      const m = tops[0].margins;
+      const powerRing = parsePowerRing(configGet(raw, "io-planner.power_ring"));
+      return {
+        dieWidth: tops[0].width,
+        dieHeight: tops[0].height,
+        coreMargins: m ? { left: m.left || 0, right: m.right || 0, top: m.top || 0, bottom: m.bottom || 0 } : null,
+        cellDepth: lib("io-planner.io.cell_depth", io.cell_depth),
+        cornerSize: lib("io-planner.io.corner_size", io.corner_size),
+        grid: need("io-planner.io.grid"),
+        snapEdges: need("io-planner.io.snap_edges"),
+        dbUnitsPerMicron: lib("io-planner.io.db_units_per_micron", tech && tech.db_units_per_micron),
+        cellWidths: { ...(io.cell_widths || {}), ...(configGet(raw, "io-planner.io.cell_widths") || {}) },
+        fillers: need("io-planner.io.fillers"),
+        nameToCell,
+        labelAbbreviations: configGet(raw, "io-planner.view.label_abbreviations") || {},
+        powerRing,
+        layers: ringLayers(powerRing, tech),
+        bumps: bumpsFromPlanner(raw, tech),
+        bumpPins: configGet(raw, "io-planner.pins.bump_pins") ||
+                  { "": configGet(raw, "io-planner.pins.pad_pins") || ["PAD"] },   // older io-planner.yml: one list for all cells
+        bumpLayers: configGet(raw, "io-planner.pins.bump_layers") || []
+      };
+    }
+
+    function makeGeom(config) {
+      const U = config.dbUnitsPerMicron;
+      const toU = v => Math.round(Number(v) * U);
+      const widths = {};
+      for (const [cell, w] of Object.entries(config.cellWidths)) widths[cell] = toU(w);
+      return {
+        U, toU,
+        dieW: toU(config.dieWidth), dieH: toU(config.dieHeight),
+        depth: toU(config.cellDepth), corner: toU(config.cornerSize), grid: toU(config.grid),
+        snapEdges: new Set(config.snapEdges), widths,
+        fillers: config.fillers.map(c => [c, c in widths ? widths[c] : fillerWidth(c)])
+                               .filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]),
+        nameToCell: config.nameToCell,
+        bumps: config.bumps
+      };
+    }
+
+    // When a library width is unavailable, read the digits after the configured prefix.
+    function fillerWidth(cell) {
+      if (!FILLER_PREFIX || !String(cell).startsWith(FILLER_PREFIX)) return null;
+      const m = /^(\d+)/.exec(String(cell).slice(FILLER_PREFIX.length));
+      return m ? parseInt(m[1], 10) : null;
+    }
+
+    function kindOf(cell) {
+      for (const [prefix, kind] of KINDS) if (cell && cell.startsWith(prefix)) return kind;
+      return "other";
+    }
+
+    function widthOf(g, cell) {
+      if (cell in g.widths) return g.widths[cell];
+      const fw = fillerWidth(cell || "");
+      if (fw !== null) return fw;
+      throw new Error(`No width for cell ${cell}. Add it to cellWidths in Ring Settings.`);
+    }
+
+    const isHorizontalEdge = edge => edge === "top" || edge === "bottom";
+
+    function guessCell(g, name, edge) {
+      for (const [prefix, base] of g.nameToCell) {
+        if (name.startsWith(prefix)) return base + (isHorizontalEdge(edge) ? "_V" : "_H");
+      }
+      return null;
+    }
+
+    // Which die corners have a corner cell. A corner section can also hold a cut cell
+    // (Innovus saves put them there); that is not a corner.
+    function cornersPresent(sections) {
+      const c = {};
+      for (const s of CORNERS) {
+        c[s] = (sections[s] || []).some(i => i.cell ? kindOf(i.cell) === "corner" : /corner/i.test(i.name));
+      }
+      return c;
+    }
+
+    // An edge runs between its two corners (or the die edge where there is no corner cell).
+    // Left/right offsets run up from the bottom; top/bottom offsets run right from the left.
+    function edgeSpan(g, edge, c) {
+      const k = s => (c[s] ? g.corner : 0);
+      if (edge === "left")   return [k("bottomleft"),  g.dieH - k("topleft")];
+      if (edge === "right")  return [k("bottomright"), g.dieH - k("topright")];
+      if (edge === "top")    return [k("topleft"),     g.dieW - k("topright")];
+      return                        [k("bottomleft"),  g.dieW - k("bottomright")];
+    }
+
+    function cornerRect(g, section) {
+      const x = section.endsWith("left") ? 0 : g.dieW - g.corner;
+      const y = section.startsWith("bottom") ? 0 : g.dieH - g.corner;
+      return { x, y, w: g.corner, h: g.corner };
+    }
+
+    // Place a corner cut cell on the adjacent edge inferred from its orientation suffix.
+    function cornerCutEdge(section, cell) {
+      const vertical = /_H$/.test(cell);
+      const edge = vertical ? (section.endsWith("left") ? "left" : "right")
+                            : (section.startsWith("top") ? "top" : "bottom");
+      const atStart = vertical ? section.startsWith("bottom") : section.endsWith("left");
+      return { edge, atStart };
+    }
+
+    // Parse an Innovus IO file: generated/refined (skip=) or a write_io_file save (offset=).
+    function parseIO(text) {
+      const sections = {};
+      let current = null, hasOffsets = false;
+      const lines = text.split(/\r?\n/);
+      for (const line of lines) {
+        const start = /^\s*\((bottomleft|left|topleft|top|topright|right|bottomright|bottom)\s*$/.exec(line);
+        if (start) { current = start[1]; sections[current] = sections[current] || []; continue; }
+        if (current && /^\s*\)\s*$/.test(line)) { current = null; continue; }
+        if (!current || !line.includes("(inst")) continue;
+        const name = /name="([^"]+)"/.exec(line);
+        if (!name) continue;
+        const cell = /cell="?([^"\s)]+)"?/.exec(line);
+        const skip = /skip=([0-9.]+)/.exec(line);
+        const offset = /offset=([0-9.]+)/.exec(line);
+        const orient = /orientation=(\w+)/.exec(line);
+        if (offset) hasOffsets = true;
+        sections[current].push({
+          name: name[1],
+          cell: cell ? cell[1] : null,
+          skip: skip ? skip[1] : null,
+          offset: offset ? offset[1] : null,
+          orient: orient ? orient[1] : null
+        });
+      }
+      return { kind: hasOffsets ? "save" : "ring", sections };
+    }
+
+    // Where Innovus puts each cell on an edge: the same rule as io_ring.py's spread_positions.
+    function spreadPositions(g, edge, insts, corners) {
+      let [start, end] = edgeSpan(g, edge, corners);
+      const isCut = i => kindOf(i.cell) === "cut";
+      const positions = new Array(insts.length);
+      let lead = 0, tail = insts.length;
+      while (lead < tail && isCut(insts[lead])) { positions[lead] = start; start += widthOf(g, insts[lead].cell); lead++; }
+      while (tail > lead && isCut(insts[tail - 1])) { tail--; end -= widthOf(g, insts[tail].cell); positions[tail] = end; }
+      const body = insts.slice(lead, tail);
+      let fixed = 0;
+      for (const i of body) fixed += widthOf(g, i.cell) + (i.skip || 0);
+      const shared = [];
+      body.forEach((i, k) => { if (!i.skip) shared.push(k); });
+      shared.push(body.length);
+      const empty = end - start - fixed;
+      if (empty < 0) throw new Error(`${edge}: cells don't fit on the edge (${((-empty) / g.U).toFixed(3)} µm too long)`);
+      const base = Math.floor(empty / shared.length), extra = empty % shared.length;
+      const front = Math.ceil(extra / 2), back = Math.floor(extra / 2);
+      const gapBefore = {};
+      shared.forEach((k, j) => { gapBefore[k] = base + ((j < front || j >= shared.length - back) ? 1 : 0); });
+      let cursor = start;
+      body.forEach((i, k) => {
+        cursor += i.skip ? i.skip : gapBefore[k];
+        positions[lead + k] = cursor;
+        cursor += widthOf(g, i.cell);
+      });
+      return positions;
+    }
+
+    // Greedy filler fill of one gap, largest first (what Innovus's filler insertion does).
+    function fillGap(g, length) {
+      const out = [];
+      for (const [cell, w] of g.fillers) {
+        const n = Math.floor(length / w);
+        for (let k = 0; k < n; k++) out.push([cell, w]);
+        length -= n * w;
+      }
+      return { cells: out, leftover: length };
+    }
+
+    function edgeRect(g, edge, pos, width) {
+      if (edge === "left")   return { x: 0, y: pos, w: g.depth, h: width };
+      if (edge === "right")  return { x: g.dieW - g.depth, y: pos, w: g.depth, h: width };
+      if (edge === "top")    return { x: pos, y: g.dieH - g.depth, w: width, h: g.depth };
+      return                        { x: pos, y: 0, w: width, h: g.depth };
+    }
+
+    // Walk one edge's placed cells (sorted): gaps, overlaps, off-grid cells, filler runs.
+    function walkEdge(g, edge, span, placed) {
+      let cursor = span[0];
+      const gaps = [], overlaps = [], offGrid = [], runs = [];
+      for (const p of placed) {
+        const gap = p.pos - cursor;
+        p.gapBefore = gap;
+        if (gap < 0) overlaps.push(p.name);
+        else if (gap > 0) runs.push({ start: cursor, length: gap });
+        if (p.kind !== "cut") gaps.push(gap);
+        if (g.snapEdges.has(edge) && p.pos % g.grid !== 0) offGrid.push(p.name);
+        cursor = Math.max(cursor, p.pos + p.len);
+      }
+      const lastGap = span[1] - cursor;
+      if (lastGap < 0) overlaps.push(`(edge end, ${(-lastGap / g.U).toFixed(3)} µm past the corner)`);
+      else if (lastGap > 0) runs.push({ start: cursor, length: lastGap });
+      gaps.push(lastGap);
+      return { gaps, overlaps, offGrid, runs };
+    }
+
+    // Build every rectangle of the ring from a parsed IO file.
+    // Returns { cells, edges: {edge: info | null}, corners, warnings }. Edges the file
+    // doesn't use are null and get no fillers.
+    function placeRing(g, parsed) {
+      const { sections, kind } = parsed;
+      const corners = cornersPresent(sections);
+      const warnings = [];
+      const out = [];
+      const edgeInfo = {};
+
+      // Cut cells that a save file lists under a corner section.
+      const cornerCuts = {};
+      EDGES.forEach(e => cornerCuts[e] = { start: [], end: [] });
+      for (const s of CORNERS) for (const i of sections[s] || []) {
+        if (!i.cell || kindOf(i.cell) !== "cut") continue;
+        const { edge, atStart } = cornerCutEdge(s, i.cell);
+        cornerCuts[edge][atStart ? "start" : "end"].push({ ...i });
+      }
+
+      for (const edge of EDGES) {
+        const own = sections[edge];
+        const extra = cornerCuts[edge];
+        if (!own && !extra.start.length && !extra.end.length) { edgeInfo[edge] = null; continue; }
+        const span = edgeSpan(g, edge, corners);
+        const listed = (own || []).map(i => ({ ...i }));
+        const orientDefault = listed.find(i => i.orient)?.orient || null;
+        for (const i of listed) {
+          if (!i.cell) i.cell = guessCell(g, i.name, edge);
+          if (!i.cell) throw new Error(`${edge}: can't tell what cell "${i.name}" is. It has no cell= and no known name prefix.`);
+        }
+
+        const placed = [];
+        const givenFillers = [];
+        const add = (inst, pos) => placed.push({
+          name: inst.name, cell: inst.cell, kind: kindOf(inst.cell), orient: inst.orient || orientDefault,
+          pos, len: widthOf(g, inst.cell)
+        });
+
+        if (kind === "save") {
+          let s = span[0];
+          for (const i of extra.start) { add(i, s); s += widthOf(g, i.cell); }
+          let e = span[1];
+          for (const i of [...extra.end].reverse()) { e -= widthOf(g, i.cell); add(i, e); }
+          for (const i of listed) {
+            if (i.offset === null) { warnings.push(`${edge}: ${i.name} has no offset; skipped.`); continue; }
+            const pos = g.toU(i.offset);
+            if (kindOf(i.cell) === "filler") givenFillers.push({ name: i.name, cell: i.cell, pos, len: widthOf(g, i.cell) });
+            else add(i, pos);
+          }
+        } else {
+          const items = [...extra.start, ...listed, ...extra.end].map(i => ({ ...i, skip: i.skip ? g.toU(i.skip) : null }));
+          const positions = spreadPositions(g, edge, items, corners);
+          items.forEach((inst, k) => add(inst, positions[k]));
+        }
+        placed.sort((a, b) => a.pos - b.pos);
+        const walk = walkEdge(g, edge, span, placed);
+
+        // Fillers: use the ones in a save file if it has them, otherwise compute.
+        const fillers = [];
+        if (givenFillers.length) {
+          fillers.push(...givenFillers);
+        } else {
+          let n = 0;
+          for (const r of walk.runs) {
+            const { cells, leftover } = fillGap(g, r.length);
+            let at = r.start;
+            for (const [cell, w] of cells) { fillers.push({ name: `fill_${edge}_${n++}`, cell, pos: at, len: w }); at += w; }
+            if (leftover) warnings.push(`${edge}: a gap at ${(r.start / g.U).toFixed(3)} leaves ${(leftover / g.U).toFixed(3)} µm no filler fits.`);
+          }
+        }
+        const fillerCounts = {};
+        for (const f of fillers) fillerCounts[f.cell] = (fillerCounts[f.cell] || 0) + 1;
+
+        for (const p of placed) out.push({ ...p, edge, ...edgeRect(g, edge, p.pos, p.len) });
+        for (const f of fillers) out.push({ ...f, kind: "filler", edge, orient: orientDefault, ...edgeRect(g, edge, f.pos, f.len) });
+
+        edgeInfo[edge] = { cells: placed.length, ...walk, fillers: fillerCounts, fillersGiven: givenFillers.length > 0 };
+      }
+
+      for (const s of CORNERS) {
+        if (!corners[s]) continue;
+        const c = sections[s].find(i => i.cell ? kindOf(i.cell) === "corner" : /corner/i.test(i.name));
+        out.push({ name: c.name, cell: c.cell || CORNER_CELL, kind: "corner", edge: s, orient: c.orient,
+                   pos: 0, len: g.corner, ...cornerRect(g, s) });
+      }
+      return { cells: out, edges: edgeInfo, corners, warnings };
+    }
+
+    // io-planner.power_ring -> { nets, width, spacing, offset, layers: {side: name} },
+    // null if it isn't set, or { error }.
+    const SIDES4 = ["top", "bottom", "left", "right"];
+    function parsePowerRing(pr) {
+      if (pr === undefined || pr === null) return null;
+      const bad = msg => ({ error: `io-planner.power_ring: ${msg}` });
+      if (typeof pr !== "object") return bad("must be a block with nets, width, spacing, offset, layers");
+      const nets = pr.nets;
+      if (!Array.isArray(nets) || !nets.length) return bad("nets must be a list, innermost first, e.g. [vdd, vss]");
+      const out = { nets: nets.map(String), layers: {} };
+      for (const k of ["width", "spacing", "offset"]) {
+        const v = Number(pr[k]);
+        if (pr[k] === undefined || !isFinite(v) || v < 0) return bad(`${k} must be a number in µm`);
+        out[k] = v;
+      }
+      const layers = pr.layers || {};
+      for (const side of SIDES4) {
+        if (!layers[side]) return bad(`layers needs top, bottom, left and right (missing ${side})`);
+        out.layers[side] = String(layers[side]);
+      }
+      return out;
+    }
+
+    // The ring's layers, looked up in the tech JSON's metal stack (via /api/tech).
+    // Returns { sides: {side: metal}, rdl: [redistribution layers], all } or { error }.
+    function ringLayers(ring, tech) {
+      if (!ring) return { error: "io-planner.power_ring isn't set in the project YAML." };
+      if (ring.error) return { error: ring.error };
+      const metals = (tech && tech.layers) || [];
+      if (!metals.length) return { error: "the library data has no metal stack (the tech JSON's stackups)." };
+      const sides = {};
+      for (const side of SIDES4) {
+        const m = metals.find(x => x.name === ring.layers[side]);
+        if (!m) return { error: `io-planner.power_ring.layers.${side}: ${ring.layers[side]} isn't in the tech JSON's stackup (it has ${metals.map(x => x.name).join(", ")})` };
+        sides[side] = m;
+      }
+      const rdl = metals.filter(m => String(m.direction || "").toLowerCase() === "redistribution");
+      return { sides, rdl, all: metals };
+    }
+
+    // Checks on the ring, from the stackup and the floorplan:
+    //  - top/bottom strips run horizontally, left/right vertically: the layer should agree
+    //  - width at least the layer's min_width; spacing at least what the layer's
+    //    power_strap_widths_and_spacings needs for straps that wide
+    //  - the ring fits in the core margin without running into the IO cells
+    function powerRingChecks(config, geom) {
+      const L = config.layers, R = config.powerRing;
+      if (!L || L.error) return [];
+      const out = [];
+      const seen = new Set();
+      for (const side of SIDES4) {
+        const m = L.sides[side], want = side === "top" || side === "bottom" ? "horizontal" : "vertical";
+        const dir = String(m.direction || "").toLowerCase();
+        if (dir !== want) out.push(["warn", `Power ring ${side}: ${m.name} runs ${dir || "?"}, not ${want}`]);
+        if (seen.has(m.name)) continue;
+        seen.add(m.name);
+        if (m.min_width !== undefined && R.width < m.min_width) out.push(["bad", `Power ring: ${R.width} µm is under ${m.name}'s ${m.min_width} µm min width`]);
+        const rule = (m.power_strap_widths_and_spacings || []).filter(r => R.width >= r.width_at_least)
+                       .sort((a, b) => b.width_at_least - a.width_at_least)[0];
+        if (rule && R.nets.length > 1 && R.spacing < rule.min_spacing) out.push(["bad", `Power ring: ${R.spacing} µm spacing on ${m.name}, rule is ${rule.min_spacing} µm`]);
+      }
+      const m = config.coreMargins;
+      if (m) {
+        const depth = geom.depth / geom.U;
+        const extent = R.offset + R.nets.length * R.width + (R.nets.length - 1) * R.spacing;
+        for (const side of SIDES4) {
+          const hasCells = ring && ring.edges && ring.edges[side];   // an edge with IO cells on it
+          const room = hasCells ? m[side] - depth : m[side];
+          if (extent > room + 1e-9) out.push(["bad", `Power ring ${side}: ${extent.toFixed(3)} µm wide, only ${room.toFixed(3)} µm to ${hasCells ? "the IO cells" : "the die edge"}`]);
+        }
+      }
+      return out;
+    }
+
+    // The ring's strips as add_rings -type core_rings -follow core builds them, first net
+    // innermost, in µm with y down (SVG coordinates).
+    function powerRingStrips(config, geom) {
+      const L = config.layers, R = config.powerRing;
+      if (!L || L.error || !config.coreMargins) return [];
+      const W = geom.dieW / geom.U, H = geom.dieH / geom.U;
+      const m = config.coreMargins;
+      const cx0 = m.left, cx1 = W - m.right, cy0 = m.top, cy1 = H - m.bottom;   // core box, y down
+      const w = R.width, strips = [];
+      R.nets.forEach((net, k) => {
+        const d = R.offset + k * (w + R.spacing);          // gap from the core to this ring's inner edge
+        const x0 = cx0 - d - w, x1 = cx1 + d + w, y0 = cy0 - d - w, y1 = cy1 + d + w;   // its outer edge
+        strips.push({ net, layer: L.sides.top.name,    dir: "horizontal", side: "top",    x: x0,     y: y0,     w: x1 - x0, h: w });
+        strips.push({ net, layer: L.sides.bottom.name, dir: "horizontal", side: "bottom", x: x0,     y: y1 - w, w: x1 - x0, h: w });
+        strips.push({ net, layer: L.sides.left.name,   dir: "vertical",   side: "left",   x: x0,     y: y0,     w: w, h: y1 - y0 });
+        strips.push({ net, layer: L.sides.right.name,  dir: "vertical",   side: "right",  x: x1 - w, y: y0,     w: w, h: y1 - y0 });
+      });
+      return strips;
+    }
+
+    // Bump positions, in database units. Bump (x, y) reports at first + (n-1)*pitch,
+    // rounded to whole units like Innovus; that point is the bump's center or lower-left.
+    function bumpNet(name, noConnect) {
+      if (noConnect) return "nc";
+      const n = String(name).toLowerCase();
+      return n === "vdd" ? "vdd" : n === "vddio" ? "vddio" : n === "vss" ? "vss" : "signal";
+    }
+
+    function placeBumps(g) {
+      const b = g.bumps;
+      if (!b) return [];
+      const size = g.toU(b.size);
+      return b.assignments.map(a => {
+        const px = Math.round((b.firstX + (a.x - 1) * b.pitchX) * g.U);
+        const py = Math.round((b.firstY + (a.y - 1) * b.pitchY) * g.U);
+        const x = b.point === "center" ? px - size / 2 : px;
+        const y = b.point === "center" ? py - size / 2 : py;
+        const offDie = x < 0 || y < 0 || x + size > g.dieW || y + size > g.dieH;
+        return {
+          name: `Bump_${a.x}.${a.y}`, col: a.x, row: a.y, signal: String(a.name),
+          net: bumpNet(a.name, a.no_connect), noConnect: !!a.no_connect,
+          reportedX: px, reportedY: py, x, y, w: size, h: size, cx: x + size / 2, cy: y + size / 2, offDie
+        };
+      });
+    }
+
+    // IO cell pins. LEF shapes are in um from the cell's lower-left (W x H = LEF SIZE).
+    // Orientation (LEF/DEF convention) maps a point into the placed cell's box:
+    const ORIENTS = {
+      R0:   { swap: false, f: (x, y, W, H) => [x, y] },
+      R90:  { swap: true,  f: (x, y, W, H) => [H - y, x] },
+      R180: { swap: false, f: (x, y, W, H) => [W - x, H - y] },
+      R270: { swap: true,  f: (x, y, W, H) => [y, W - x] },
+      MX:   { swap: false, f: (x, y, W, H) => [x, H - y] },
+      MY:   { swap: false, f: (x, y, W, H) => [W - x, y] }
+    };
+    const EDGE_ORIENT = { left: "R270", right: "R90", top: "R180", bottom: "R0" };  // when a file gives none
+
+    // Place every pin of every IO cell in the ring. Returns the shapes plus two checks:
+    // the rotated LEF outline must match the cell's box, and on signal pads the core-side
+    // signal pins must sit on the half of the cell that faces the core.
+    // bumpPins: { cell name prefix: [pin names] } (longest prefix wins); bumpLayers: [] = any layer.
+    function placePins(g, ring, pinsData, bumpPins, bumpLayers) {
+      const out = { shapes: [], mismatched: new Map(), missing: new Set(), unsupported: new Set(),
+                    cells: 0, padCells: 0, coreSideOk: 0, coreSideBad: [] };
+      if (!ring || !pinsData) return out;
+      const prefixes = Object.keys(bumpPins || {}).sort((a, b) => b.length - a.length);
+      const bumpPinsOf = cell => new Set((bumpPins[prefixes.find(p => cell.startsWith(p))] || []));
+      const layers = new Set(bumpLayers || []);
+      for (const c of ring.cells) {
+        if (c.kind === "filler") continue;
+        const m = pinsData.macros[c.cell];
+        if (!m) { out.missing.add(c.cell); continue; }
+        const orient = c.orient || EDGE_ORIENT[c.edge] || "R0";
+        const o = ORIENTS[orient];
+        if (!o) { out.unsupported.add(orient); continue; }
+        const W = g.toU(m.size[0]), H = g.toU(m.size[1]);
+        const [pw, ph] = o.swap ? [H, W] : [W, H];
+        if (Math.abs(pw - c.w) > 1 || Math.abs(ph - c.h) > 1) {
+          out.mismatched.set(`${c.cell} ${orient}`, `LEF ${m.size[0]} × ${m.size[1]} rotated is ${pw / g.U} × ${ph / g.U}, ` +
+                                                     `but the ring draws it ${c.w / g.U} × ${c.h / g.U}`);
+          continue;
+        }
+        out.cells++;
+        const pad = bumpPinsOf(c.cell);
+        let sx = 0, sy = 0, n = 0;
+        for (const pin of m.pins) {
+          for (const sh of pin.shapes) {
+            // Only interior shapes are bump landing candidates. Boundary shapes
+            // may be rails, abutment stubs or core connections.
+            const xs = sh.pts.map(p => g.toU(p[0])), ys = sh.pts.map(p => g.toU(p[1]));
+            const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+            const rail = x0 <= 1 && x1 >= W - 1;
+            const touches = x0 <= 1 || x1 >= W - 1 || y0 <= 1 || y1 >= H - 1;
+            const pts = sh.pts.map(([x, y]) => {
+              const [u, v] = o.f(g.toU(x), g.toU(y), W, H);
+              return [c.x + u, c.y + v];
+            });
+            out.shapes.push({ inst: c.name, cell: c.cell, edge: c.edge, orient, pin: pin.name, use: pin.use,
+                              direction: pin.direction, layer: sh.layer, pts, rail, touches,
+                              isPad: pad.has(pin.name) && !touches && (!layers.size || layers.has(sh.layer)) });
+            if (c.kind === "pad" && pin.use === "SIGNAL" && !pad.has(pin.name)) {
+              for (const [x, y] of pts) { sx += x; sy += y; n++; }
+            }
+          }
+        }
+        if (c.kind === "pad" && n) {      // which half of the cell do the core-side pins sit in?
+          out.padCells++;
+          const fx = (sx / n - c.x) / c.w, fy = (sy / n - c.y) / c.h;
+          const inner = c.edge === "left" ? fx > 0.5 : c.edge === "right" ? fx < 0.5 :
+                        c.edge === "top" ? fy < 0.5 : fy > 0.5;
+          if (inner) out.coreSideOk++; else out.coreSideBad.push(c.name);
+        }
+      }
+      return out;
+    }
+
+    // ========================== END CORE =================================
+
+    // ------------------------------ state --------------------------------
+    let config = null;        // from io-planner.yml
+    let geom = null;
+    let mainFile = null;      // { name, text, example? }
+    let ring = null;          // placeRing result
+    let selected = null;      // cell name+edge key, or "bump|Bump_x.y"
+    let bumps = [];           // placeBumps result
+    let ratEls = new Map();   // rats nest: signal bump name -> its line, from the last draw()
+    let ratHover = null;      // the bump name whose line is hovered (a bump or its IO cell)
+    let techData = null;      // /api/tech: library geometry and pins, read live by server.py
+    let pinsData = null;      // = techData when it has pins
+    let pinsNote = "";        // why there are no pins
+    let pins = null;          // placePins result
+    let routes = null;        // build/routes.json from tools/route.py (null: not there)
+    let selectedRoute = null; // index into allRoutes() picked in the Routing table or on the canvas
+    const allRoutes = () => routes ? routes.routes.concat(routes.signals || []) : [];
+    const isTrace = r => r.kind === "signal" || r.kind === "power";   // bump-to-pin traces (routes.signals)
+    let rawConfig = null;     // io-planner.yml merged with its Hammer configs, as loaded (for the Routing form)
+
+    async function loadTech() {
+      techData = pinsData = null;
+      try {
+        const res = await fetch(TECH_URL, { cache: "no-store" });
+        if (res.status === 404) throw new Error("this page needs python3 server.py --project project.yml (it reads the library through it)");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.output || `${res.status} ${res.statusText}`);
+        techData = data;
+        pinsData = techData.macros ? techData : null;
+        pinsNote = "";
+      } catch (err) {
+        pinsNote = `Couldn't load the library data: ${err.message}`;
+      }
+    }
+    let viewBox = null;       // {x, y, w, h} in µm, SVG coordinates (y down)
+    const layerOn = {};       // layer name -> shown (buttons built from the stackup)
+
+    const svg = document.getElementById("view");
+    const tooltip = document.getElementById("tooltip");
+    const SVGNS = "http://www.w3.org/2000/svg";
+
+    const um = u => u / geom.U;
+    const fmt = u => (u / geom.U).toFixed(3);
+
+    // --------------------------- loading ---------------------------------
+    // The straps tools/route.py made (build/routes.json). Warns when they're older than the
+    // IO file, i.e. the ring changed and route.py hasn't been run since.
+    const ROUTES_FILE = "../build/routes.json";
+    let ioModified = null;
+    let routesStale = false;  // routes.json is older than the ring, so loadRoutes() dropped it
+    async function loadRoutes() {
+      const box = document.getElementById("routeMessages");
+      try {   // the IO file's time too: saves rebuild the ring without routing, so this spots stale routes
+        const io = await fetch(IO_FILE, { method: "HEAD", cache: "no-store" });
+        if (io.ok) ioModified = Date.parse(io.headers.get("Last-Modified") || "") || ioModified;
+      } catch (err) { /* keep the last one */ }
+      try {
+        const res = await fetch(ROUTES_FILE, { cache: "no-store" });
+        if (!res.ok) throw new Error(`${res.status}`);
+        routes = await res.json();
+        routes.modified = Date.parse(res.headers.get("Last-Modified") || "") || null;
+        // Routes older than the ring no longer match its pads, so drawing them would mislead.
+        routesStale = !!(routes.modified && ioModified && routes.modified < ioModified);
+        if (routesStale) routes = null;
+      } catch (err) {
+        routes = null;
+        routesStale = false;
+      }
+      if (!routes) selectedRoute = null;
+      renderRouteMessages();
+      draw();
+    }
+
+    // ------------------------------ routing panel ------------------------------
+    // The drawer's Routing tab: io-planner.route as a form, the Route button and a table of routes.
+    function renderRouteForm() {
+      const r = (rawConfig && configGet(rawConfig, "io-planner.route")) || {};
+      const w = r.strap_width ?? "min", sp = r.spacing ?? "rule";
+      document.getElementById("rLayer").value = pdkRouteLayer();
+      document.getElementById("rEngine").value = r.engine === "grid" ? "grid" : "topo";
+      document.getElementById("rWidthMode").value = typeof w === "number" ? "um" : String(w);
+      document.getElementById("rWidth").value = typeof w === "number" ? w : "";
+      document.getElementById("rSpaceMode").value = typeof sp === "number" ? "um" : "rule";
+      document.getElementById("rAlign").value = r.strap_align === "center" ? "center" : "edge";
+      document.getElementById("rSpace").value = typeof sp === "number" ? sp : "";
+      const sw = r.signal_width ?? "min", sigOff = r.signals === false || /^(false|no|off|0)$/i.test(String(r.signals ?? ""));
+      document.getElementById("rSigMode").value = sigOff ? "off" : typeof sw === "number" ? "um" : "min";
+      document.getElementById("rSigWidth").value = typeof sw === "number" ? sw : "";
+      document.getElementById("rMinRun").value = r.min_segment ?? 10;
+      document.getElementById("rPinRun").value = r.pin_run ?? 10;
+      document.getElementById("rBumpStrap").value = r.bump_strap_width ?? 21.6;
+      renderNetClasses(Array.isArray(r.net_classes) ? r.net_classes : []);
+      syncRouteInputs();
+    }
+
+    // io-planner.route.layer as io-planner.yml and its Hammer plugin give it ("" if neither does).
+    function pdkRouteLayer() {
+      return String((rawConfig && configGet(rawConfig, "io-planner.route.layer")) ?? "").trim();
+    }
+    // The layer in the form, else the configured one.
+    function formRouteLayer() {
+      return document.getElementById("rLayer").value.trim() || pdkRouteLayer();
+    }
+
+    function syncRouteInputs() {
+      const wm = document.getElementById("rWidthMode").value, sm = document.getElementById("rSpaceMode").value;
+      const w = document.getElementById("rWidth"), sp = document.getElementById("rSpace");
+      const layer = formRouteLayer();
+      const minW = drcMinWidth(layer);
+      // "Min width" shows the layer's min width from drc.yml (greyed out; route.py applies it)
+      if (wm === "min") w.value = minW ?? "";
+      else if (wm === "pin") w.value = "";
+      w.disabled = wm !== "um"; sp.disabled = sm !== "um";
+      const qm = document.getElementById("rSigMode").value, qw = document.getElementById("rSigWidth");
+      if (qm === "min") qw.value = minW ?? "";
+      else if (qm === "off") qw.value = "";
+      else if (qw.value === "") qw.value = minW ?? "";
+      qw.disabled = qm !== "um";
+      qw.min = minW ?? 0;
+      document.getElementById("rMinRun").disabled = qm === "off";
+      document.getElementById("rPinRun").disabled = qm === "off";
+      w.min = minW ?? 0;
+      // starting a custom value: begin from what's in use now, else the drc.yml min width
+      if (wm === "um" && w.value === "") w.value = (routes && (routes.routes.find(x => x.width !== undefined) || {}).width) ?? minW ?? (routes && routes.rules || {}).min_width ?? "";
+      if (sm === "um" && sp.value === "" && routes && routes.rules) sp.value = routes.rules.min_spacing ?? "";
+      const rules = routes && routes.rules;
+      const notes = [];
+      if (minW !== null) notes.push(`${layer} min width ${minW} µm (build/drc.yml)`);
+      else notes.push(`No min width for ${layer} in build/drc.yml`);
+      if (rules) notes.push(`last route (${routes.layer}): min width ${rules.min_width} µm, spacing ${rules.min_spacing ?? "?"} µm`);
+      document.getElementById("rRules").textContent = notes.join(" · ");
+      checkRouteWidth();
+    }
+
+    // A custom strap width under the layer's drc.yml min width is an error: shown under the
+    // form as you type, and Route refuses it.
+    function customWidthError(what = "Strap", modeId = "rWidthMode", inputId = "rWidth") {
+      if (document.getElementById(modeId).value !== "um") return "";
+      const layer = formRouteLayer();
+      const minW = drcMinWidth(layer), v = parseFloat(document.getElementById(inputId).value);
+      if (minW === null || !Number.isFinite(v)) return "";
+      return v < minW ? `${what} width ${v} µm is under ${layer}'s min width of ${minW} µm (build/drc.yml)` : "";
+    }
+    const signalWidthError = () => customWidthError("Signal", "rSigMode", "rSigWidth");
+    function checkRouteWidth() {
+      const errs = [];
+      for (const [err, id] of [[customWidthError(), "rWidth"], [signalWidthError(), "rSigWidth"]]) {
+        const w = document.getElementById(id);
+        w.classList.toggle("bad", !!err);
+        w.title = err;
+        if (err) errs.push(err);
+      }
+      errs.push(...netClassErrors());
+      document.getElementById("rWidthError").innerHTML = errs.map(e => `<div class="msg bad">${escapeHtml(e)}</div>`).join("");
+    }
+    ["rWidthMode", "rSpaceMode", "rSigMode"].forEach(id => document.getElementById(id).addEventListener("change", syncRouteInputs));
+    document.getElementById("rLayer").addEventListener("input", syncRouteInputs);
+    ["rWidth", "rSigWidth"].forEach(id => document.getElementById(id).addEventListener("input", checkRouteWidth));
+    ["rLayer", "rWidth", "rSpace", "rSigWidth", "rMinRun", "rPinRun", "rBumpStrap"].forEach(id => document.getElementById(id).addEventListener("keydown", e => { if (e.key === "Enter") runRoute(); }));
+
+    // Net classes: name, width (empty = the layer's min width), nets (space or comma separated;
+    // * and ? are wildcards, brackets are literal). Saved to io-planner.route.net_classes on Route.
+    function renderNetClasses(list) {
+      const box = document.getElementById("ncList");
+      box.innerHTML = "";
+      list.forEach(addNetClass);
+    }
+    function addNetClass(c = {}) {
+      const box = document.getElementById("ncList");
+      const div = document.createElement("div");
+      div.className = "nc";
+      const nets = Array.isArray(c.nets) ? c.nets.join(" ") : String(c.nets || "");
+      const w = typeof c.width === "number" ? c.width : "";
+      div.innerHTML = `<div class="nc-row"><input type="text" class="nc-name" placeholder="Name" spellcheck="false">` +
+        `<input type="number" class="nc-width" min="0" step="0.001" placeholder="min µm">` +
+        `<button class="btn nc-del" type="button" title="Remove this class">✕</button></div>` +
+        `<textarea class="nc-nets" spellcheck="false" placeholder="Nets, e.g. vddio jtag_* serial_tl_0_*"></textarea>`;
+      div.querySelector(".nc-name").value = c.name || "";
+      div.querySelector(".nc-width").value = w;
+      div.querySelector(".nc-nets").value = nets;
+      div.querySelector(".nc-del").addEventListener("click", () => { div.remove(); checkRouteWidth(); });
+      div.querySelector(".nc-width").addEventListener("input", checkRouteWidth);
+      box.appendChild(div);
+      return div;
+    }
+    document.getElementById("ncAdd").addEventListener("click", () => {
+      const n = document.querySelectorAll("#ncList .nc").length + 1;
+      addNetClass({ name: `class ${n}` }).querySelector(".nc-nets").focus();
+    });
+    function netClassesFromForm() {
+      return [...document.querySelectorAll("#ncList .nc")].map((div, i) => {
+        const name = div.querySelector(".nc-name").value.trim() || `class ${i + 1}`;
+        const raw = div.querySelector(".nc-width").value.trim();
+        const width = raw === "" ? "min" : parseFloat(raw);
+        if (width !== "min" && !(width > 0)) throw new Error(`Net class ${name}: enter a width in µm, or leave it empty for min`);
+        const nets = div.querySelector(".nc-nets").value.split(/[\s,]+/).filter(Boolean);
+        return { name, width, nets };
+      });
+    }
+    // Class widths under the layer's drc.yml min width.
+    function netClassErrors() {
+      const layer = formRouteLayer();
+      const minW = drcMinWidth(layer), errs = [];
+      document.querySelectorAll("#ncList .nc").forEach((div, i) => {
+        const inp = div.querySelector(".nc-width"), v = parseFloat(inp.value);
+        const bad = minW !== null && Number.isFinite(v) && v < minW;
+        inp.classList.toggle("bad", bad);
+        if (bad) errs.push(`Net class ${div.querySelector(".nc-name").value.trim() || i + 1}: ${v} µm is under ${layer}'s min width of ${minW} µm (build/drc.yml)`);
+      });
+      return errs;
+    }
+
+    function routeFormSettings() {
+      const out = { strap_align: document.getElementById("rAlign").value, engine: document.getElementById("rEngine").value };
+      // Only a layer other than the configured one (normally the Hammer plugin's) is written to io-planner.yml.
+      const layer = formRouteLayer();
+      if (layer && layer !== pdkRouteLayer()) out.layer = layer;
+      const wm = document.getElementById("rWidthMode").value, sm = document.getElementById("rSpaceMode").value;
+      if (wm === "um") {
+        const v = parseFloat(document.getElementById("rWidth").value);
+        if (!(v > 0)) throw new Error("Strap width: enter a width in µm");
+        const err = customWidthError();
+        if (err) throw new Error(err + ": not routed");
+        out.strap_width = v;
+      } else out.strap_width = wm;
+      if (sm === "um") {
+        const v = parseFloat(document.getElementById("rSpace").value);
+        if (!(v >= 0)) throw new Error("Spacing: enter a spacing in µm");
+        out.spacing = v;
+      } else out.spacing = "rule";
+      const qm = document.getElementById("rSigMode").value;
+      out.signals = qm !== "off";
+      if (qm === "um") {
+        const v = parseFloat(document.getElementById("rSigWidth").value);
+        if (!(v > 0)) throw new Error("Signal width: enter a width in µm");
+        const err = signalWidthError();
+        if (err) throw new Error(err + ": not routed");
+        out.signal_width = v;
+      } else if (qm === "min") out.signal_width = "min";
+      const bsw = parseFloat(document.getElementById("rBumpStrap").value);
+      if (!(bsw >= 0)) throw new Error("Bump straps: enter a width in µm (0 for none)");
+      out.bump_strap_width = bsw;
+      out.net_classes = netClassesFromForm();
+      const ncErr = netClassErrors();
+      if (ncErr.length) throw new Error(ncErr[0] + ": not routed");
+      if (out.signals) {
+        const v = parseFloat(document.getElementById("rMinRun").value);
+        if (!(v >= 0)) throw new Error("Shortest run: enter a length in µm");
+        out.min_segment = v;
+        const pr = parseFloat(document.getElementById("rPinRun").value);
+        if (!(pr >= 0)) throw new Error("Straight run into the pin: enter a length in µm");
+        out.pin_run = pr;
+      }
+      return out;
+    }
+
+    // The Route button is Cancel while a route runs: the server stops route.py, which writes
+    // nothing, so the last routes stay on screen.
+    let routing = false;
+    async function cancelRoute() {
+      const btn = document.getElementById("routeBtn");
+      btn.disabled = true; btn.textContent = "Cancelling…";
+      try { await fetch("/api/route/cancel", { method: "POST" }); } catch (err) { /* the route request reports it */ }
+    }
+    async function runRoute() {
+      if (routing) return cancelRoute();
+      const btn = document.getElementById("routeBtn"), box = document.getElementById("routeRunMessages");
+      let settings;
+      try { settings = routeFormSettings(); } catch (err) { box.innerHTML = `<div class="msg bad">${escapeHtml(err.message)}</div>`; return; }
+      routing = true;
+      btn.textContent = "Cancel"; btn.classList.remove("primary");
+      try {
+        const res = await fetch("/api/route/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                         body: JSON.stringify({ settings }) });
+        const data = await res.json();
+        box.innerHTML = data.ok || data.cancelled ? "" : `<div class="msg bad">${escapeHtml(data.output)}</div>`;
+        routeFailed = data.ok || data.cancelled ? null : (data.output || "").trim().split("\n").pop();
+        routeCancelled = !!data.cancelled;
+        if (!data.ok && !data.cancelled) box.scrollIntoView({ block: "nearest" });
+        if (data.changed) await loadConfigFile();   // io-planner.yml changed: refresh the settings text
+        await loadRoutes();
+      } catch (err) {
+        box.innerHTML = `<div class="msg bad">Server not reachable: start python3 server.py --project project.yml</div>`;
+        routeFailed = "server not reachable: start python3 server.py --project project.yml";
+        renderRouteMessages();
+      }
+      routing = false;
+      btn.disabled = false; btn.textContent = "Route"; btn.classList.add("primary");
+    }
+
+    let routeFailed = null;   // the last Route's error, shown in the bar until a Route works
+    let routeCancelled = false;
+    function renderRouteMessages() {
+      const box = document.getElementById("routeMessages");
+      const fail = routeFailed ? [["bad", `Route failed: ${escapeHtml(routeFailed)}`]] :
+        routeCancelled ? [["warn", "Cancelled: showing the last routes"]] : [];
+      if (!routes) {
+        if (routesStale) fail.push(["warn", "The ring changed since the last route, so the old routes are hidden: press Route"]);
+        box.innerHTML = fail.map(([k, t]) => `<div class="msg ${k}">${t}</div>`).join("");
+        renderRouteTable();
+        return;
+      }
+      const s = routes.summary, msgs = [...fail];
+      const when = routes.modified ? new Date(routes.modified).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+      msgs.push([s.blocked ? "warn" : "ok", `${s.ok}/${s.straps} straps${s.blocked ? `, ${s.blocked} blocked` : ""}` + (when ? `, ${when}` : "")]);
+      if (s.bump_straps) msgs.push([s.bump_straps_ok < s.bump_straps ? "warn" : "ok",
+                                    `${s.bump_straps_ok}/${s.bump_straps} bump straps` + (s.bump_straps_ok < s.bump_straps ? `, ${s.bump_straps - s.bump_straps_ok} blocked` : "")]);
+      if (s.signals) msgs.push([s.signals_ok < s.signals ? "warn" : "ok", `${s.signals_ok}/${s.signals} signals` +
+                               (s.signals_ok < s.signals ? `, ${s.signals - s.signals_ok} blocked` : "")]);
+      if (s.power) msgs.push([s.power_ok < s.power ? "warn" : "ok", `${s.power_ok}/${s.power} power pins to bumps` +
+                             (s.power_ok < s.power ? `, ${s.power - s.power_ok} blocked` : "")]);
+      (routes.notes || []).filter(n => n.startsWith("signals not routed") || n.includes("feed no cell") || n.startsWith("no vddio bumps"))
+        .forEach(n => msgs.push(["warn", escapeHtml(n)]));
+      if (routes.plan) {
+        const p = routes.plan;
+        if (p.overfull) msgs.push(["warn", `${p.overfull} gap${p.overfull === 1 ? "" : "s"} over capacity in the plan (Channel loads shows where)`]);
+        if ((p.unplanned || []).length) msgs.push(["warn", `${p.unplanned.length} trace${p.unplanned.length === 1 ? "" : "s"} had no planned path`]);
+      }
+      if (routes.modified && ioModified && routes.modified < ioModified) msgs.push(["warn", "Out of date: route again"]);
+      box.innerHTML = msgs.map(([c, t]) => `<div class="msg ${c}">${t}</div>`).join("");
+      renderRouteTable();
+      syncRouteInputs();
+    }
+
+    // Which edge of the pin a strap sits on, in words: low/high along the IO edge.
+    function attachWords(r) {
+      if (!r.attach || r.attach === "center") return r.attach === "center" ? "centre" : "";
+      const lr = r.edge === "left" || r.edge === "right";
+      return r.attach === "low" ? (lr ? "bottom edge" : "left edge") : (lr ? "top edge" : "right edge");
+    }
+
+    // One row per strap, blocked ones first. Click a row to find the strap on the chip.
+    function renderRouteTable() {
+      const body = document.getElementById("routeTable");
+      if (!routes) { body.innerHTML = `<tr class="empty"><td colspan="8">Nothing routed yet: press Route.</td></tr>`; return; }
+      const all = allRoutes();
+      const order = all.map((r, i) => i).sort((a, b) => (all[a].status === "ok") - (all[b].status === "ok") || a - b);
+      body.innerHTML = order.map(i => {
+        const r = all[i], ok = r.status === "ok", sig = isTrace(r);
+        const to = sig ? `${r.net} bump ${r.bump || "–"}${r.note ? ` (${r.note.replace("bump ", "")})` : ""}`
+                 : r.kind === "bump_strap" ? r.ring : `${r.net} ring`;
+        const shape = sig ? (ok ? `trace, ${r.path.length - 2} turn${r.path.length === 3 ? "" : "s"}` : "trace")
+                          : (r.shape || "–") + (attachWords(r) ? ", " + attachWords(r) : "");
+        return `<tr data-ri="${i}"${i === selectedRoute ? ' class="sel"' : ""}><td class="id">${escapeHtml(r.inst)}</td><td>${escapeHtml(r.pin)}</td>` +
+          `<td>${escapeHtml(to)}</td><td>${escapeHtml(shape)}</td><td>${escapeHtml(r.class || "–")}</td>` +
+          `<td class="num">${r.width !== undefined ? r.width : "–"}</td><td class="num">${r.length !== undefined ? r.length : "–"}</td>` +
+          (ok ? `<td class="st-ok">routed</td>` : `<td class="why"><span class="st-bad">blocked:</span> ${(r.problems || []).map(escapeHtml).join("; ")}</td>`) + `</tr>`;
+      }).join("");
+    }
+    document.getElementById("routeTable").addEventListener("click", e => {
+      const tr = e.target.closest("tr[data-ri]");
+      if (tr) +tr.dataset.ri === selectedRoute ? clearSelection() : selectRoute(+tr.dataset.ri, true);
+    });
+
+    // Drop any highlight: the selected route, cell or bump. Escape, a click on empty space, or
+    // a second click on the selected table row.
+    function clearSelection() {
+      selectedRoute = null;
+      selected = null;
+      document.querySelectorAll("#routeTable tr.sel").forEach(tr => tr.classList.remove("sel"));
+      renderDetails();
+      draw();
+    }
+    window.addEventListener("keydown", e => {
+      if (e.key !== "Escape" || e.target.closest("input, textarea, select")) return;
+      clearSelection();
+    });
+
+    // Pick a route: highlight it (and its table row); zoom to it when asked.
+    function selectRoute(i, zoom) {
+      selectedRoute = i;
+      document.querySelectorAll("#routeTable tr.sel").forEach(tr => tr.classList.remove("sel"));
+      const tr = document.querySelector(`#routeTable tr[data-ri="${i}"]`);
+      if (tr) { tr.classList.add("sel"); tr.scrollIntoView({ block: "nearest" }); }
+      const r = allRoutes()[i];
+      const pts = !r ? [] : r.rects.flatMap(q => [[q[0], q[1]], [q[2], q[3]]])
+        .concat((r.polys || []).flat(), r.start ? [r.start] : [], isTrace(r) && r.via ? [[r.via[0], r.via[1]], [r.via[2], r.via[3]]] : []);
+      if (zoom && pts.length && geom) {
+        const H = um(geom.dieH);
+        const x0 = Math.min(...pts.map(q => q[0])), x1 = Math.max(...pts.map(q => q[0]));
+        const y0 = Math.min(...pts.map(q => q[1])), y1 = Math.max(...pts.map(q => q[1]));
+        const rect = svg.getBoundingClientRect();
+        const span = Math.max(x1 - x0, y1 - y0, 60) * (isTrace(r) ? 1.4 : 2.5);   // the route plus its surroundings
+        const scale = Math.min(rect.width, rect.height) / span;
+        const w = rect.width / scale, h = rect.height / scale;
+        const cx = (x0 + x1) / 2, cy = H - (y0 + y1) / 2;
+        viewBox = { x: cx - w / 2, y: cy - h / 2, w, h };
+      }
+      draw();
+    }
+
+    // Load ChipTop.refined.io from out/ (written by tools/io_ring.py).
+    const IO_FILE = "../out/ChipTop.refined.io";
+    async function reloadIO() {
+      try {
+        const res = await fetch(IO_FILE, { cache: "no-store" });
+        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+        mainFile = { name: IO_FILE, text: await res.text() };
+        ioModified = Date.parse(res.headers.get("Last-Modified") || "") || null;
+        selected = null;
+        rebuild(true);
+        loadRoutes();
+      } catch (err) {
+        mainFile = null;
+        ring = null;
+        rebuild(true);
+        renderMessages([["bad", `No ring file (${err.message}): build the ring in the floorplanner`]]);
+      }
+    }
+
+    function rebuild(refit) {
+      const messages = [];
+      ring = null;
+
+      if (mainFile && !geom) {
+        messages.push(["bad", "Could not load the project YAML. Check Planner settings."]);
+      } else if (mainFile) {
+        try {
+          ring = placeRing(geom, parseIO(mainFile.text));
+          ring.warnings.forEach(w => messages.push(["warn", w]));
+        } catch (err) {
+          messages.push(["bad", `${mainFile.name}: ${err.message}`]);
+          ring = null;
+        }
+      }
+
+      if (ring) {
+        for (const edge of EDGES) {
+          const e = ring.edges[edge];
+          if (!e) continue;
+          if (e.overlaps.length) messages.push(["bad", `${edge}: ${e.overlaps.length} overlapping: ${e.overlaps.slice(0, 3).join(", ")}${e.overlaps.length > 3 ? ", …" : ""}`]);
+          if (e.offGrid.length) messages.push(["warn", `${edge}: ${e.offGrid.length} off the ${config.grid} µm grid`]);
+        }
+        if (document.getElementById("showPower").checked) {
+          if (config.layers && config.layers.error) messages.push(["warn", `Power ring not drawn: ${config.layers.error}`]);
+          else messages.push(...powerRingChecks(config, geom));
+        }
+        bumps = geom ? placeBumps(geom) : [];
+        pins = geom ? placePins(geom, ring, pinsData, config.bumpPins, config.bumpLayers) : null;
+        renderPinMessages();
+        const off = bumps.filter(b => b.offDie);
+        if (off.length) {
+          const nc = off.every(b => b.noConnect) ? ", no-connect" : "";
+          const rows = [...new Set(off.map(b => b.row))].sort((a, b) => a - b).join(", ");
+          messages.push([off.every(b => b.noConnect) ? "" : "warn", `${off.length} bumps off the die (row ${rows}${nc})`]);
+        }
+        if (!messages.some(m => m[0] !== "ok")) {
+          messages.push(["ok", `Every edge fits, no overlaps, all ${geom.snapEdges.size ? [...geom.snapEdges].join("/") : ""} cells on the ${config.grid} µm grid.`]);
+        }
+      }
+
+      renderMessages(messages);
+      renderTables();
+      renderDetails();
+      document.getElementById("emptyState").style.display = ring ? "none" : "flex";
+      if (refit || !viewBox) fitView(); else draw();
+    }
+
+    // --------------------------- sidebar -----------------------------------
+    function renderMessages(messages) {
+      const box = document.getElementById("messages");
+      box.innerHTML = messages.filter(([cls]) => cls !== "ok")
+        .map(([cls, text]) => `<div class="msg ${cls}">${escapeHtml(text)}</div>`).join("");
+    }
+
+    // Only problems: a pin check that passes says nothing.
+    function renderPinMessages() {
+      const box = document.getElementById("pinMessages");
+      const msgs = [];
+      if (!pinsData) msgs.push(["warn", pinsNote || "No pins loaded"]);
+      else if (pins && ring) {
+        for (const [k, why] of pins.mismatched) msgs.push(["bad", `${k}: LEF outline doesn't match the ring (${why}); pins not drawn`]);
+        if (pins.padCells && pins.coreSideOk !== pins.padCells) {
+          msgs.push(["bad", `Core-side pins face out on ${pins.padCells - pins.coreSideOk} pads: ` +
+            `${pins.coreSideBad.slice(0, 3).join(", ")}${pins.coreSideBad.length > 3 ? ", …" : ""}`]);
+        }
+        if (pins.missing.size) msgs.push(["warn", `Not in the IO LEF: ${[...pins.missing].join(", ")}`]);
+        if (pins.unsupported.size) msgs.push(["warn", `Orientation not handled: ${[...pins.unsupported].join(", ")}`]);
+      }
+      box.innerHTML = msgs.map(([c, t]) => `<div class="msg ${c}">${escapeHtml(t)}</div>`).join("");
+    }
+
+    function renderBumpTable() {
+      const body = document.getElementById("bumpTable");
+      if (!bumps.length) { body.innerHTML = `<tr><td colspan="3" style="color:var(--ink-2)">No bump assignments loaded.</td></tr>`; return; }
+      const rows = [["signal", "Signal"], ["vdd", "VDD"], ["vddio", "VDDIO"], ["vss", "VSS"], ["nc", "No connect"]];
+      body.innerHTML = rows.map(([net, label]) => {
+        const on = bumps.filter(b => b.net === net && !b.offDie).length, offc = bumps.filter(b => b.net === net && b.offDie).length;
+        return `<tr><td>${label}</td><td class="num">${on}</td><td class="num">${offc}</td></tr>`;
+      }).join("") + `<tr><td><strong>Total</strong></td><td class="num"><strong>${bumps.filter(b => !b.offDie).length}</strong></td>` +
+        `<td class="num"><strong>${bumps.filter(b => b.offDie).length}</strong></td></tr>`;
+    }
+
+    function renderTables() {
+      renderBumpTable();
+      const edgeBody = document.getElementById("edgeTable");
+      const fillerBody = document.getElementById("fillerTable");
+      if (!ring) { edgeBody.innerHTML = ""; fillerBody.innerHTML = ""; return; }
+      edgeBody.innerHTML = EDGES.map(edge => {
+        const e = ring.edges[edge];
+        if (!e) return `<tr><td><strong>${edge.toUpperCase()}</strong></td><td class="num" colspan="4" style="color:var(--ink-2)">not used</td></tr>`;
+        const gaps = e.gaps.filter(x => x >= 0);
+        const min = gaps.length ? Math.min(...gaps) : 0, max = gaps.length ? Math.max(...gaps) : 0;
+        const og = geom.snapEdges.has(edge) ? e.offGrid.length : "–";
+        return `<tr><td><strong>${edge.toUpperCase()}</strong></td><td class="num">${e.cells}</td>` +
+               `<td class="num">${fmt(min)}</td><td class="num">${fmt(max)}</td><td class="num">${og}</td></tr>`;
+      }).join("");
+      const cellsUsed = new Set();
+      EDGES.forEach(edge => ring.edges[edge] && Object.keys(ring.edges[edge].fillers).forEach(c => cellsUsed.add(c)));
+      const order = [...cellsUsed].sort((a, b) => (fillerWidth(b) || 0) - (fillerWidth(a) || 0) || a.localeCompare(b));
+      fillerBody.innerHTML = order.length
+        ? order.map(c => `<tr><td><code>${c}</code></td>` +
+            EDGES.map(edge => `<td class="num">${ring.edges[edge] ? (ring.edges[edge].fillers[c] || 0) : "–"}</td>`).join("") + `</tr>`).join("")
+        : `<tr><td colspan="5" style="color:var(--ink-2)">No gaps to fill.</td></tr>`;
+    }
+
+    // ---------------------------- cross-probing ----------------------------
+    // With the IO Floorplanner: a selection here selects there too; Ctrl/Cmd+click or "Show in
+    // Floorplanner" switches tabs and centres it. Pads go by signal, other cells by instance.
+    const embedded = window.parent !== window;
+    function sendSelect(c, probe) {
+      if (!embedded || !c) return;
+      window.parent.postMessage({ ioPlanner: "select", from: "router", probe, inst: c.name, signal: c.signal || null,
+                                  label: c.signal || c.name }, "*");
+    }
+    // The cell a bump feeds: its signal's pad, or (a power bump) the first cell routed to it.
+    function bumpCell(b) {
+      if (!b || !ring) return null;
+      if (b.net === "signal" && b.signal) return ring.cells.find(c => c.signal === b.signal) || null;
+      const row = routes && (routes.signals || []).find(r => r.bump === b.name);
+      return row ? ring.cells.find(c => c.name === row.inst) || null : null;
+    }
+    function routeCell(r) { return r && ring ? ring.cells.find(c => c.name === r.inst) || null : null; }
+    function selectedCell() {
+      if (!ring || !selected) return null;
+      if (selected.startsWith("bump|")) return bumpCell(bumps.find(x => "bump|" + x.name === selected));
+      return ring.cells.find(x => key(x) === selected) || null;
+    }
+    function showInPlanner() { const c = selectedCell(); if (c) sendSelect(c, true); }
+    window.addEventListener("message", e => {
+      const d = e.data;
+      if (!d || d.ioPlanner !== "select" || d.from === "router" || !ring) return;
+      const c = (d.signal && ring.cells.find(x => x.signal === d.signal)) || (d.inst && ring.cells.find(x => x.name === d.inst));
+      if (!c) {
+        if (d.probe) renderMessages([["warn", `${d.label || d.inst || d.signal} isn't in the built ring yet: Save & Build Ring in the floorplanner`]]);
+        return;
+      }
+      selectedRoute = null;
+      document.querySelectorAll("#routeTable tr.sel").forEach(tr => tr.classList.remove("sel"));
+      selected = key(c);
+      if (d.probe && viewBox && geom) {   // centre it, zoomed in at least enough to see its neighbours
+        const H = um(geom.dieH);
+        const cx = um(c.x + c.w / 2), cy = H - um(c.y + c.h / 2);   // ring cells are in DB units
+        const span = um(Math.max(c.w, c.h)) * 12;
+        let w = viewBox.w, h = viewBox.h;
+        if (Math.min(w, h) > span) { const f = span / Math.min(w, h); w *= f; h *= f; }
+        viewBox = { x: cx - w / 2, y: cy - h / 2, w, h };
+      }
+      renderDetails();
+      draw();
+    });
+
+    function renderDetails() {
+      const box = document.getElementById("details");
+      if (selected && selected.startsWith("bump|")) {
+        const b = bumps.find(x => "bump|" + x.name === selected);
+        if (b) {
+          const rows = [["Bump", b.name], ["Net", b.signal], ["Type", b.noConnect ? "no connect" : b.net],
+            ["Grid", `column ${b.col}, row ${b.row}`], ["Reported at", `${fmt(b.reportedX)}  ${fmt(b.reportedY)}`],
+            ["Center", `${fmt(b.cx)}  ${fmt(b.cy)}`], ["Size", fmt(b.w) + " µm"], ["On die", b.offDie ? "NO" : "yes"]];
+          box.innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>` + probeButton();
+          return;
+        }
+      }
+      const c = ring && selected ? ring.cells.find(x => key(x) === selected) : null;
+      if (!c) { box.innerHTML = `<span class="muted">Click a cell or bump.</span>`; return; }
+      const rows = [
+        ["Name", c.name], ["Cell", c.cell], ["Kind", c.kind], ["Edge", c.edge], ["Orientation", c.orient || "–"],
+        ["Offset", fmt(c.pos) + " µm"], ["Width", fmt(c.len) + " µm"],
+        ["Gap before", c.gapBefore !== undefined ? fmt(c.gapBefore) + " µm" : "–"],
+        ["Box (x0 y0)", `${fmt(c.x)}  ${fmt(c.y)}`], ["Box (x1 y1)", `${fmt(c.x + c.w)}  ${fmt(c.y + c.h)}`]
+      ];
+      if (c.signal) rows.splice(1, 0, ["Signal", c.signal]);
+      if (geom.snapEdges.has(c.edge) && c.kind !== "filler") rows.push(["On grid", c.pos % geom.grid === 0 ? "yes" : "NO"]);
+      box.innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>` + probeButton();
+    }
+
+    function probeButton() {
+      return embedded && selectedCell()
+        ? `<div class="btn-row" style="margin-top:8px"><button class="btn" type="button" onclick="showInPlanner()" title="Or Ctrl+click (Cmd+click) a cell, bump or trace">Show in Floorplanner</button></div>`
+        : "";
+    }
+
+    function renderLegend() {
+      const used = [["pad", "Signal"], ["vdd", "VDD"], ["vddio", "VDDIO"], ["poc", "POC"],
+                    ["rte", "RTE"], ["cut", "Cut"], ["corner", "Corner"], ["gnd", "VSS ring / strap"]];
+      const bumpKeys = [["signal-bump", "Signal bump", false], ["vss", "VSS bump", true]];
+      document.getElementById("legend").innerHTML = used.map(([k, label]) =>
+        `<span><i class="swatch" style="background:var(--k-${k})"></i>${label}</span>`).join("") +
+        bumpKeys.map(([k, label]) =>
+        `<span><i class="swatch" style="border-radius:50%;border:1.5px solid var(--k-${k});background:transparent"></i>${label}</span>`).join("");
+    }
+
+    // ----------------------------- drawing ---------------------------------
+    // SVG y runs down; the die's y runs up. svgY = dieHeight - (y + h).
+    function key(c) { return c.edge + "|" + c.name; }
+
+    function el(tag, attrs, parent) {
+      const node = document.createElementNS(SVGNS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+
+    function pxPerUm() {
+      const r = svg.getBoundingClientRect();
+      return viewBox ? r.width / viewBox.w : 1;
+    }
+
+    function draw() {
+      svg.innerHTML = "";
+      if (!ring) return;
+      svg.setAttribute("viewBox", `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`);
+      const H = um(geom.dieH);
+      const scale = pxPerUm();
+      const line = 1 / scale;   // one screen pixel, in µm
+
+      el("rect", { x: 0, y: 0, width: um(geom.dieW), height: H, fill: "#0c0d0f", stroke: "#3a3d43", "stroke-width": 1.5 * line }, svg);
+      if (config.coreMargins) {   // core area from the Hammer floorplan margins
+        const m = config.coreMargins, W = um(geom.dieW);
+        el("rect", { x: m.left, y: m.top, width: W - m.left - m.right, height: H - m.top - m.bottom,
+                     fill: "none", stroke: "#3a3d43", "stroke-width": line, "stroke-dasharray": `${6 * line} ${4 * line}` }, svg);
+        const t = el("text", { x: m.left + 6 * line, y: m.top + 14 * line, "font-size": 11 * line, style: "fill:#6b7078" }, svg);
+        t.textContent = "core";
+      }
+      const coreText = el("text", { x: um(geom.dieW) / 2, y: H / 2, "text-anchor": "middle", "dominant-baseline": "middle",
+                                     "font-size": 13 / scale, "font-weight": 500, style: "fill:#3a3d43" }, svg);
+      coreText.textContent = `${um(geom.dieW)} × ${um(geom.dieH)} µm`;
+
+      // Power ring (VDD outer, GND inner): layer 9 = horizontal strips, layer 10 = vertical strips.
+      if (document.getElementById("showPower").checked) {
+        const prLayer = el("g", {}, svg);
+        powerRingStrips(config, geom).forEach((s, idx) => {
+          if (!layerShown(s.layer)) return;
+          el("rect", {
+            x: s.x, y: s.y, width: s.w, height: s.h,
+            fill: /vss|gnd|ground/i.test(s.net) ? "var(--k-gnd)" : "var(--k-vdd)",
+            "fill-opacity": 0.78, class: "pr", stroke: "#000", "stroke-width": line * 0.5,
+            "data-pr": `${s.net}|${s.layer}|${s.dir}|${s.side}|${s.w.toFixed(3)}|${s.h.toFixed(3)}`
+          }, prLayer);
+        });
+      }
+
+      const mode = document.getElementById("fillerMode").value;
+      const cellsLayer = el("g", {}, svg);
+      const flagLayer = el("g", {}, svg);
+      const labelLayer = el("g", {}, svg);
+
+      const drawRect = (c, idx, cls, fill) => el("rect", {
+        x: um(c.x), y: H - um(c.y + c.h), width: um(c.w), height: um(c.h),
+        fill, class: cls, "stroke-width": line, "data-idx": idx
+      }, cellsLayer);
+
+      // IO ring cells are drawn regardless of which layers are toggled on.
+      // Fillers
+      if (mode === "merged") {
+        for (const edge of EDGES) {
+          if (!ring.edges[edge]) continue;
+          ring.edges[edge].runs.forEach((r, n) => {
+            const rect = edgeRect(geom, edge, r.start, r.length);
+            const run = { ...rect, edge, run: true, pos: r.start, len: r.length };
+            el("rect", { x: um(run.x), y: H - um(run.y + run.h), width: um(run.w), height: um(run.h),
+                         fill: "var(--k-filler)", "data-run": `${edge}|${n}` }, cellsLayer);
+          });
+        }
+      } else if (mode === "individual") {
+        ring.cells.forEach((c, idx) => { if (c.kind === "filler") drawRect(c, idx, "cell", "var(--k-filler)"); });
+      }
+
+      // Real cells
+      ring.cells.forEach((c, idx) => {
+        if (c.kind === "filler") return;
+        const r = drawRect(c, idx, "cell" + (key(c) === selected ? " selected" : ""), `var(--k-${c.kind}, #94a3b8)`);
+        if (key(c) === selected) r.setAttribute("stroke-width", 2 * line);
+      });
+
+      // Problem outlines
+      if (document.getElementById("showFlags").checked) {
+        const flagged = new Set();
+        for (const edge of EDGES) {
+          if (!ring.edges[edge]) continue;
+          ring.edges[edge].offGrid.forEach(n => flagged.add(edge + "|" + n));
+          ring.edges[edge].overlaps.forEach(n => flagged.add(edge + "|" + n));
+        }
+        ring.cells.forEach(c => {
+          if (!flagged.has(key(c))) return;
+          el("rect", { x: um(c.x), y: H - um(c.y + c.h), width: um(c.w), height: um(c.h),
+                       class: "flag", "stroke-width": 2 * line }, flagLayer);
+        });
+      }
+
+      // IO cell pins, from the IO LEF (via /api/tech).
+      const pinMode = document.getElementById("pinMode").value;
+      // Draw only bump-side pins for the configured cell families.
+      // The redistribution layer controls leave the pads visible.
+      const rdlNames = new Set(((config.layers && config.layers.rdl) || []).map(m => m.name));
+      const showPin = sh => sh.isPad && (rdlNames.has(sh.layer) || layerShown(sh.layer));
+      if (pins && pins.shapes.length && pinMode !== "off") {
+        const pinLayer = el("g", {}, svg);
+        pins.shapes.forEach((sh, i) => {
+          if (!showPin(sh)) return;
+          const fill = sh.use === "POWER" ? "#f87171" : sh.use === "GROUND" ? "#4ade80" : "#facc15";
+          // Drawn solid with no outline, so a pin made of several stacked shapes (one per
+          // layer) reads as one landing area instead of stripes.
+          el("polygon", { points: sh.pts.map(([x, y]) => `${um(x)},${H - um(y)}`).join(" "),
+                          fill, "fill-opacity": 1, stroke: "none",
+                          "data-pin": i, style: "cursor:pointer" }, pinLayer);
+        });
+        // Pin names, centred on everything drawn for that pin on that cell (a pin can be
+        // several stacked shapes), once it's big enough on screen.
+        if (document.getElementById("showLabels").checked) {
+          const boxes = new Map();
+          pins.shapes.forEach(sh => {
+            if (!showPin(sh)) return;
+            const k = sh.inst + "|" + sh.pin;
+            const bx = boxes.get(k) || { pin: sh.pin, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+            for (const [x, y] of sh.pts) {
+              bx.x0 = Math.min(bx.x0, x); bx.y0 = Math.min(bx.y0, y); bx.x1 = Math.max(bx.x1, x); bx.y1 = Math.max(bx.y1, y);
+            }
+            boxes.set(k, bx);
+          });
+          for (const bx of boxes.values()) {
+            const w = (bx.x1 - bx.x0) / geom.U * scale, h = (bx.y1 - bx.y0) / geom.U * scale;
+            if (Math.max(w, h) < 28 || Math.min(w, h) < 9) continue;
+            const cx = um((bx.x0 + bx.x1) / 2), cy = H - um((bx.y0 + bx.y1) / 2);
+            const t = el("text", { x: cx, y: cy, "font-size": 9 / scale, "text-anchor": "middle", "dominant-baseline": "middle",
+                                   style: "fill:#000;font-weight:600" }, pinLayer);
+            if (h > w) t.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
+            t.textContent = bx.pin;
+          }
+        }
+      }
+
+      // Bumps: outlined shapes over the ring, coloured by net.
+      // The Bumps checkbox controls these shapes independently of routing layers.
+      const bumpTexts = [];
+      if (document.getElementById("showBumps").checked && bumps.length) {
+        const bumpLayer = el("g", {}, svg);
+        const shape = (geom.bumps && geom.bumps.shape) || "circle";
+        const showText = document.getElementById("showBumpLabels").checked;
+        const fsB = 10 / scale;
+        bumps.forEach((b, i) => {
+          const color = b.offDie ? "var(--danger)" : b.net === "signal" ? "var(--k-signal-bump)" :
+                        b.net === "nc" ? "var(--k-filler)" : `var(--k-${b.net})`;
+          const cx = um(b.cx), cy = H - um(b.cy), r = um(b.w) / 2;
+          const attrs = { fill: color, "fill-opacity": b.net === "nc" ? 0.08 : 0.18, stroke: color,
+                          "stroke-width": 1.5 * line, "data-bump": i, style: "cursor:pointer" };
+          if (b.offDie || b.net === "nc") attrs["stroke-dasharray"] = `${4 * line} ${3 * line}`;
+          if ("bump|" + b.name === selected) { attrs.stroke = "#fff"; attrs["stroke-width"] = 2.5 * line; }
+          const outline = geom.bumps && geom.bumps.outline;
+          if (outline) {          // exact outline from the bump cell's LEF
+            const x0 = um(b.x), y0 = um(b.y);
+            el("polygon", { ...attrs, points: outline.map(([px, py]) => `${x0 + px},${H - (y0 + py)}`).join(" ") }, bumpLayer);
+          } else if (shape === "square") {
+            el("rect", { ...attrs, x: cx - r, y: cy - r, width: 2 * r, height: 2 * r }, bumpLayer);
+          } else if (shape === "octagon") {
+            const k = r * Math.tan(Math.PI / 8);
+            const pts = [[k, -r], [r, -k], [r, k], [k, r], [-k, r], [-r, k], [-r, -k], [-k, -r]]
+              .map(([dx, dy]) => `${cx + dx},${cy + dy}`).join(" ");
+            el("polygon", { ...attrs, points: pts }, bumpLayer);
+          } else {
+            el("circle", { ...attrs, cx, cy, r }, bumpLayer);
+          }
+          // Text inside the bump once it's big enough on screen.
+          if (showText && 2 * r * scale >= 46) {
+            const label = b.net === "signal" ? labelFor({ name: b.signal }) : b.noConnect ? "NC" : b.signal.toUpperCase();
+            bumpTexts.push({ x: cx, y: cy, fs: fsB, label });   // drawn over the routes, with a halo
+          }
+        });
+      }
+
+      drawRoutes(H, line);
+      drawChannels(H, line);
+      drawRats(H, line);
+
+      // Bump labels over the routes, each with a thin dark halo so it reads on pink too.
+      if (bumpTexts.length) {
+        const tl = el("g", { style: `paint-order:stroke;stroke:#000;stroke-width:${2.6 * line}px;stroke-linejoin:round;stroke-opacity:0.85` }, svg);
+        for (const b of bumpTexts) {
+          const t = el("text", { x: b.x, y: b.y, "font-size": b.fs, "text-anchor": "middle", "dominant-baseline": "middle" }, tl);
+          t.textContent = b.label;
+        }
+      }
+
+      // Labels: drawn outside the die, at a constant size on screen.
+      if (document.getElementById("showLabels").checked) {
+        const fontPx = 11, fs = fontPx / scale, padGapUm = 4 / scale;
+        ring.cells.forEach(c => {
+          if (c.kind === "filler" || c.kind === "corner") return;
+          if (um(c.len) * scale < fontPx + 1) return;   // too narrow on screen to label without overlap
+          const text = labelFor(c);
+          let t;
+          const W = um(geom.dieW);
+          if (c.edge === "left") {          // left of the die, reading right-aligned toward it
+            t = el("text", { x: -padGapUm, y: H - um(c.y + c.h / 2), "font-size": fs, "dominant-baseline": "middle", "text-anchor": "end" }, labelLayer);
+          } else if (c.edge === "right") {  // right of the die
+            t = el("text", { x: W + padGapUm, y: H - um(c.y + c.h / 2), "font-size": fs, "dominant-baseline": "middle" }, labelLayer);
+          } else if (c.edge === "top") {    // above the die, reading upward
+            const cx = um(c.x + c.w / 2), cy = -padGapUm;
+            t = el("text", { x: cx, y: cy, "font-size": fs, "dominant-baseline": "middle", "text-anchor": "start",
+                             transform: `rotate(-90 ${cx} ${cy})` }, labelLayer);
+          } else {                          // below the die, reading upward
+            const cx = um(c.x + c.w / 2), cy = H + padGapUm;
+            t = el("text", { x: cx, y: cy, "font-size": fs, "dominant-baseline": "middle", "text-anchor": "end",
+                             transform: `rotate(-90 ${cx} ${cy})` }, labelLayer);
+          }
+          t.textContent = text;
+          if (c.kind !== "pad") t.setAttribute("style", `fill: var(--k-${c.kind})`);
+        });
+      }
+    }
+
+    // ------------------------------ routes ------------------------------
+    // The plan's cuts (topo engine): green with room to spare, amber nearly full, red over.
+    function drawChannels(H, line) {
+      if (!routes || !routes.channels || !document.getElementById("showChannels").checked) return;
+      const g = el("g", {}, svg);
+      for (const c of routes.channels) {
+        const load = c.room > 0 ? c.need / c.room : 2;
+        const color = load > 1 + 1e-6 ? "#ef4444" : load > 0.8 ? "#f59e0b" : "#22c55e";
+        const ln = el("line", { x1: c.a[0], y1: H - c.a[1], x2: c.b[0], y2: H - c.b[1], stroke: color,
+                                "stroke-width": line * (c.over ? 3 : 1.8), "stroke-linecap": "round", opacity: 0.9 }, g);
+        const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        t.textContent = `${c.wires} wire${c.wires === 1 ? "" : "s"} between ${c.between[0]} and ${c.between[1]}: ` +
+          `${c.need.toFixed(1)} of ${c.room.toFixed(1)} µm${c.over ? " (over)" : ""}`;
+        ln.appendChild(t);
+      }
+    }
+
+    // build/routes.json drawn to scale (um, y up). Straps are hatched outlines so what's under
+    // them stays readable; traces are solid; blocked ones red and dashed; the white dashed box
+    // is the via site. The group follows the opacity slider and fades while R is held.
+    let routesGroup = null, peeking = false;
+    function routeOpacity() { return peeking ? 0.12 : (+document.getElementById("routeOpacity").value || 100) / 100; }
+    function hatchDefs(line) {
+      const d = 7 * line;
+      const defs = el("defs", {}, svg);
+      const p = el("pattern", { id: "strapHatch", patternUnits: "userSpaceOnUse", width: d, height: d,
+                                patternTransform: "rotate(45)" }, defs);
+      el("rect", { x: 0, y: 0, width: d, height: d, fill: "var(--k-trace)", "fill-opacity": 0.14 }, p);
+      el("line", { x1: 0, y1: 0, x2: 0, y2: d, stroke: "var(--k-trace)", "stroke-width": 1.6 * line }, p);
+    }
+    function drawRoutes(H, line) {
+      routesGroup = null;
+      if (!routes || !document.getElementById("showRoutes").checked) return;
+      hatchDefs(line);
+      const g = el("g", { opacity: routeOpacity() }, svg);
+      routesGroup = g;
+      routes.routes.forEach((r, i) => {
+        if (!layerShown(r.layer || routes.layer)) return;
+        const ok = r.status === "ok";
+        for (const [x0, y0, x1, y1] of r.rects) {
+          const sel = i === selectedRoute;
+          el("rect", ok                      // every route is the same colour (--k-trace), straps included
+            ? { x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, fill: "url(#strapHatch)",
+                stroke: sel ? "#ffffff" : "var(--k-trace)", "stroke-width": line * (sel ? 1.8 : 1.2), "data-route": i }
+            : { x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, fill: "var(--danger)", "fill-opacity": 0.25,
+                stroke: sel ? "var(--accent)" : "var(--danger)", "stroke-width": line * (sel ? 2.5 : 1.5),
+                "stroke-dasharray": `${4 * line} ${3 * line}`, "data-route": i }, g);
+        }
+        if (r.via) {
+          const [x0, y0, x1, y1] = r.via;
+          el("rect", { x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, fill: "none", stroke: "#ffffff",
+                       "stroke-width": line, "stroke-dasharray": `${2 * line} ${2 * line}`, "pointer-events": "none" }, g);
+        }
+      });
+      drawSignals(g, H, line);
+    }
+
+    document.getElementById("routeOpacity").addEventListener("input", e => {
+      try { localStorage.setItem("io-planner.routeOpacity", e.target.value); } catch (err) {}
+      if (routesGroup) routesGroup.setAttribute("opacity", routeOpacity());
+    });
+    try {
+      const v = localStorage.getItem("io-planner.routeOpacity");
+      if (v !== null) document.getElementById("routeOpacity").value = v;
+    } catch (err) {}
+    function setPeek(on) {
+      if (peeking === on) return;
+      peeking = on;
+      if (routesGroup) routesGroup.setAttribute("opacity", routeOpacity());
+    }
+    window.addEventListener("keydown", e => {
+      if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey && !e.altKey &&
+          !(e.target.closest && e.target.closest("input, textarea, select"))) setPeek(true);
+    });
+    window.addEventListener("keyup", e => { if (e.key === "r" || e.key === "R") setPeek(false); });
+    window.addEventListener("blur", () => setPeek(false));
+
+    // For signal and power traces from bumps to pins, straight runs are
+    // rectangles, diagonals 8-point polygons. A blocked one is a dashed red line from its
+    // bump to its pin. The pin is outlined like a via site.
+    function drawSignals(g, H, line) {
+      const n = routes.routes.length;
+      (routes.signals || []).forEach((r, k) => {
+        const i = n + k, sel = i === selectedRoute;
+        if (!layerShown(r.layer || routes.layer)) return;
+        if (r.status === "ok") {
+          for (const poly of r.polys)
+            el("polygon", { points: poly.map(([x, y]) => `${x},${H - y}`).join(" "), fill: "var(--k-trace)",
+                            stroke: sel ? "#ffffff" : "none", "stroke-width": line * 1.5, "stroke-linejoin": "round", "data-route": i }, g);
+        } else if (r.start && r.via) {
+          if (sel && r.reach && !r.reach.error) drawReach(g, r, H, line);
+          el("line", { x1: r.start[0], y1: H - r.start[1], x2: (r.via[0] + r.via[2]) / 2, y2: H - (r.via[1] + r.via[3]) / 2,
+                       stroke: sel ? "var(--accent)" : "var(--danger)", "stroke-width": line * (sel ? 3 : 2),
+                       "stroke-dasharray": `${4 * line} ${3 * line}`, "data-route": i }, g);
+        }
+        if (r.via && (sel || r.status === "ok")) {
+          const [x0, y0, x1, y1] = r.via;
+          el("rect", { x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, fill: "none", stroke: "#ffffff",
+                       "stroke-width": line, "stroke-dasharray": `${2 * line} ${2 * line}`, "pointer-events": "none" }, g);
+        }
+      });
+    }
+
+    // A selected blocked trace: where its centreline can get to with every other trace in
+    // place (amber from its bump, blue from its pad; the gap between them is the wall), and the
+    // path the plan gave it (white dashes). Drawn under the traces so the ones in the way show.
+    function drawReach(g, r, H, line) {
+      const rg = el("g", { "pointer-events": "none" });
+      g.insertBefore(rg, g.firstChild);
+      for (const [part, color] of [["bump", "#f59e0b"], ["pin", "#38bdf8"]])
+        for (const [x0, y0, x1, y1] of r.reach[part] || [])
+          el("rect", { x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, fill: color, "fill-opacity": 0.28 }, rg);
+      if (r.guide && r.guide.length > 1)
+        el("polyline", { points: r.guide.map(([x, y]) => `${x},${H - y}`).join(" "), fill: "none", stroke: "#ffffff",
+                         "stroke-width": line * 2, "stroke-dasharray": `${5 * line} ${4 * line}`, "stroke-linejoin": "round" }, g);
+    }
+
+    const fmtUm = v => (+v).toFixed(3);   // routes.json is already in um
+    function signalTooltip(r) {
+      const ok = r.status === "ok";
+      return `<div class="t-name">${escapeHtml(r.net)} · ${ok ? "trace" : "BLOCKED"}</div>` +
+        `<div class="t-row">bump ${escapeHtml(r.bump || "–")} → ${escapeHtml(r.inst)} ${escapeHtml(r.pin)}</div>` +
+        (r.note ? `<div class="t-row">${escapeHtml(r.note)}</div>` : "") +
+        (ok ? `<div class="t-row">${escapeHtml(r.layer || "")} · width ${fmtUm(r.width)}${r.class ? ` (${escapeHtml(r.class)})` : ""} · length ${fmtUm(r.length)} µm · ${r.path.length - 2} turns</div>` +
+              `<div class="t-row">via site (later): the pad, ${fmtUm(r.via[2] - r.via[0])} × ${fmtUm(r.via[3] - r.via[1])} µm</div>` : "") +
+        (r.problems || []).map(p => `<div class="t-row" style="color:#fca5a5">${escapeHtml(p)}</div>`).join("") +
+        (!ok && r.reach && !r.reach.error ? `<div class="t-row">Select it to see where it can get to: amber from its bump, blue from its pin, white dashes for its planned path.</div>` : "");
+    }
+    function routeTooltip(r) {
+      if (isTrace(r)) return signalTooltip(r);
+      return `<div class="t-name">${escapeHtml(r.net.toUpperCase())} strap · ${r.status === "ok" ? escapeHtml(r.shape) : "BLOCKED"}</div>` +
+        `<div class="t-row">${escapeHtml(r.inst)} ${escapeHtml(r.pin)}${attachWords(r) ? " (" + attachWords(r) + ")" : ""} → ${escapeHtml(r.ring || r.net + " ring")}</div>` +
+        (r.width !== undefined ? `<div class="t-row">${escapeHtml(r.layer)} · width ${fmtUm(r.width)}${r.class ? ` (${escapeHtml(r.class)})` : ""} · length ${fmtUm(r.length)} µm</div>` : "") +
+        (r.via ? `<div class="t-row">via site (later) ${fmtUm(r.via[2] - r.via[0])} × ${fmtUm(r.via[3] - r.via[1])} µm</div>` : "") +
+        (r.problems || []).map(p => `<div class="t-row" style="color:#fca5a5">${escapeHtml(p)}</div>`).join("");
+    }
+
+    // ------------------------------ rats nest ------------------------------
+    // One line per signal bump, from its centre to its IO cell's PAD pin (or the cell's centre).
+    function instFor(signal) {   // same rule as io_ring.py's inst_name()
+      const m = /^(.+)\[(\d+)\]$/.exec(signal);
+      if (!m) return `iocell_${signal}/iocell`;
+      return m[2] === "0" ? `iocell_${m[1]}/iocell` : `iocell_${m[1]}_${m[2]}/iocell`;
+    }
+
+    function ratPairs() {
+      if (!ring || !bumps.length) return [];
+      const cellByName = new Map();
+      ring.cells.forEach(c => { if (c.kind === "pad") cellByName.set(c.name, c); });
+      const padBox = new Map();   // inst -> bbox of its bump-side signal pin shapes
+      if (pins) for (const sh of pins.shapes) {
+        if (!sh.isPad || sh.use === "POWER" || sh.use === "GROUND") continue;
+        const bx = padBox.get(sh.inst) || { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const [x, y] of sh.pts) {
+          bx.x0 = Math.min(bx.x0, x); bx.y0 = Math.min(bx.y0, y); bx.x1 = Math.max(bx.x1, x); bx.y1 = Math.max(bx.y1, y);
+        }
+        padBox.set(sh.inst, bx);
+      }
+      const out = [];
+      for (const b of bumps) {
+        if (b.net !== "signal" || b.offDie) continue;
+        const c = cellByName.get(instFor(b.signal));
+        if (!c) continue;
+        const bx = padBox.get(c.name);
+        const [x, y] = bx ? [(bx.x0 + bx.x1) / 2, (bx.y0 + bx.y1) / 2] : [c.x + c.w / 2, c.y + c.h / 2];
+        out.push({ bump: b.name, cell: c.name, bx: b.cx, by: b.cy, cx: x, cy: y });
+      }
+      return out;
+    }
+
+    function drawRats(H, line) {
+      ratEls = new Map();
+      const pairs = ratPairs();
+      if (!pairs.length) return;
+      // pointer-events off, so hovering still finds the bump or cell underneath a line
+      const g = el("g", { style: "pointer-events:none;filter:drop-shadow(0 0 1.5px var(--rats))" }, svg);
+      for (const p of pairs) {
+        const ln = el("line", { x1: um(p.bx), y1: H - um(p.by), x2: um(p.cx), y2: H - um(p.cy),
+                                stroke: "var(--rats)", "stroke-width": 2 * line, "stroke-linecap": "round",
+                                "stroke-dasharray": `0 ${4 * line}` }, g);   // zero-length dashes + round caps = dots
+        ln.dataset.cell = p.cell;
+        ln.dataset.px = line;   // one screen pixel, in µm
+        ratEls.set(p.bump, ln);
+      }
+      updateRats();
+    }
+
+    // Show or hide the lines for the current mode and hover: with "All signals" every line
+    // shows and the hovered one stays bright while the rest fade; with "Hidden" only the
+    // hovered one shows.
+    function updateRats() {
+      const all = document.getElementById("ratsMode").value === "all";
+      for (const [name, ln] of ratEls) {
+        const on = name === ratHover;
+        ln.style.display = all || on ? "" : "none";
+        ln.style.opacity = !ratHover || on ? 1 : 0.12;
+        ln.setAttribute("stroke-width", (on ? 3 : 2) * +ln.dataset.px);   // a little thicker when hovered
+        if (on) ln.parentNode.appendChild(ln);   // on top of the others
+      }
+    }
+
+    // Which rats nest line the mouse is on: a signal bump, or the signal IO cell (or one of
+    // its pins) it connects to.
+    function ratAt(t) {
+      if (!t || !t.dataset || !ratEls.size) return null;
+      if (t.dataset.bump !== undefined) {
+        const b = bumps[+t.dataset.bump];
+        return b && ratEls.has(b.name) ? b.name : null;
+      }
+      let inst = null;
+      if (t.dataset.idx !== undefined) inst = ring.cells[+t.dataset.idx].name;
+      else if (t.dataset.pin !== undefined) inst = pins.shapes[+t.dataset.pin].inst;
+      if (!inst) return null;
+      for (const [name, ln] of ratEls) if (ln.dataset.cell === inst) return name;
+      return null;
+    }
+
+    function setRatHover(name) {
+      if (name === ratHover) return;
+      ratHover = name;
+      updateRats();
+    }
+
+    function labelFor(c) {
+      const m = /^iocell_(.+)\/iocell$/.exec(c.name);
+      let text = c.signal || (m ? m[1] : c.name);
+      for (const [from, to] of Object.entries(config.labelAbbreviations || {})) text = text.split(from).join(to);
+      return text;
+    }
+
+    // ---------------------------- interaction ------------------------------
+    function fitView() {
+      if (!ring) { viewBox = null; svg.innerHTML = ""; return; }
+      const r = svg.getBoundingClientRect();
+      const W = um(geom.dieW), H = um(geom.dieH);
+      const labels = document.getElementById("showLabels").checked;   // room for labels outside the die
+      const padX = labels ? Math.min(175, r.width * 0.15) : 24, padY = labels ? Math.min(145, r.height * 0.12) : 24;
+      const scale = Math.max(1e-6, Math.min((r.width - 2 * padX) / W, (r.height - 2 * padY) / H));
+      const w = r.width / scale, h = r.height / scale;
+      viewBox = { x: W / 2 - w / 2, y: H / 2 - h / 2, w, h };
+      draw();
+    }
+
+    function zoomBy(factor, cx, cy) {
+      if (!viewBox) return;
+      if (cx === undefined) { cx = viewBox.x + viewBox.w / 2; cy = viewBox.y + viewBox.h / 2; }
+      const w = viewBox.w / factor, h = viewBox.h / factor;
+      viewBox = { x: cx - (cx - viewBox.x) / factor, y: cy - (cy - viewBox.y) / factor, w, h };
+      draw();
+    }
+
+    function svgPoint(evt) {
+      const r = svg.getBoundingClientRect();
+      return { x: viewBox.x + (evt.clientX - r.left) / r.width * viewBox.w,
+               y: viewBox.y + (evt.clientY - r.top) / r.height * viewBox.h };
+    }
+
+    bindCanvasNavigation(svg, {
+      fit: fitView,
+      zoom(factor,e) {
+        if (!viewBox) return;
+        const p = svgPoint(e);
+        zoomBy(factor,p.x,p.y);
+      },
+      pan(dx,dy) {
+        if (!viewBox) return;
+        const scale = pxPerUm();
+        viewBox.x += dx / scale;
+        viewBox.y += dy / scale;
+        // The scale hasn't changed, so keep the existing SVG geometry.
+        svg.setAttribute("viewBox", `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`);
+        tooltip.style.display = "none";
+      }
+    });
+
+    let drag = null;
+    svg.addEventListener("mousedown", e => {
+      if (!viewBox) return;
+      drag = { x: e.clientX, y: e.clientY, vb: { ...viewBox }, moved: false };
+    });
+    window.addEventListener("mousemove", e => {
+      if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; svg.classList.add("panning"); }
+        if (drag.moved) {
+          const s = drag.vb.w / svg.getBoundingClientRect().width;
+          viewBox = { ...drag.vb, x: drag.vb.x - dx * s, y: drag.vb.y - dy * s };
+          draw();
+          tooltip.style.display = "none";
+          return;
+        }
+      }
+      if (!viewBox || e.target.ownerSVGElement !== svg && e.target !== svg) { tooltip.style.display = "none"; setRatHover(null); return; }
+      setRatHover(ratAt(e.target));
+      const p = svgPoint(e);
+      document.getElementById("coords").textContent =
+        `x ${p.x.toFixed(3)}  y ${(um(geom.dieH) - p.y).toFixed(3)}`;
+      showTooltip(e);
+    });
+    window.addEventListener("mouseup", e => {
+      // Ctrl+click (Cmd+click): show the cell (of a cell, bump or route) in the IO Floorplanner
+      if (drag && !drag.moved && (e.ctrlKey || e.metaKey) && e.target.dataset) {
+        const d = e.target.dataset;
+        const c = d.idx !== undefined ? ring.cells[+d.idx] : d.bump !== undefined ? bumpCell(bumps[+d.bump])
+          : d.route !== undefined ? routeCell(allRoutes()[+d.route]) : null;
+        if (c) {
+          selected = key(c); renderDetails(); draw();
+          sendSelect(c, true);
+          drag = null; svg.classList.remove("panning");
+          return;
+        }
+      }
+      if (drag && !drag.moved && e.target.dataset && e.target.dataset.bump !== undefined) {
+        selected = "bump|" + bumps[+e.target.dataset.bump].name;
+        renderDetails(); draw();
+        drag = null; svg.classList.remove("panning");
+        return;
+      }
+      if (drag && !drag.moved && e.target.dataset && e.target.dataset.route !== undefined) {
+        selectRoute(+e.target.dataset.route, false);
+        setDrawerOpen(true); showPane("routing");
+        drag = null; svg.classList.remove("panning");
+        return;
+      }
+      if (drag && !drag.moved && e.target.dataset && e.target.dataset.idx !== undefined) {
+        selected = key(ring.cells[+e.target.dataset.idx]);
+        sendSelect(ring.cells[+e.target.dataset.idx], false);
+        renderDetails(); draw();
+      } else if (drag && !drag.moved && (e.target === svg || (e.target.dataset && e.target.dataset.pr))) {
+        clearSelection();
+      }
+      drag = null; svg.classList.remove("panning");
+    });
+    svg.addEventListener("mouseleave", () => { tooltip.style.display = "none"; setRatHover(null); });
+
+    function showTooltip(e) {
+      const t = e.target;
+      let html = null;
+      if (t.dataset && t.dataset.idx !== undefined) {
+        const c = ring.cells[+t.dataset.idx];
+        html = `<div class="t-name">${escapeHtml(c.signal || c.name)}</div>` +
+          (c.signal ? `<div class="t-row">${escapeHtml(c.name)}</div>` : "") +
+          `<div class="t-row">${c.cell} · ${c.edge}${c.orient ? " · " + c.orient : ""}</div>` +
+          `<div class="t-row">offset ${fmt(c.pos)} · width ${fmt(c.len)}</div>` +
+          (c.gapBefore !== undefined ? `<div class="t-row">gap before ${fmt(c.gapBefore)}</div>` : "");
+      } else if (t.dataset && t.dataset.pr) {
+        const [net, layer, dir, side, w, h] = t.dataset.pr.split("|");
+        html = `<div class="t-name">${net} ring · ${side}</div>` +
+          `<div class="t-row">layer ${layer} · ${dir}</div>` +
+          `<div class="t-row">${w} × ${h} µm</div>`;
+      } else if (t.dataset && t.dataset.pin !== undefined) {
+        const sh = pins.shapes[+t.dataset.pin];
+        html = `<div class="t-name">${escapeHtml(sh.pin)}${sh.isPad ? " (bump-side)" : ""}</div>` +
+          `<div class="t-row">${escapeHtml(sh.inst)}</div>` +
+          `<div class="t-row">${sh.cell} · ${sh.orient} · ${sh.layer || "?"}</div>` +
+          `<div class="t-row">${(sh.direction || "").toLowerCase()} ${sh.use.toLowerCase()}${sh.rail ? " · rail (runs the full cell)" : sh.touches ? " · edge connection" : ""}</div>`;
+      } else if (t.dataset && t.dataset.bump !== undefined) {
+        const b = bumps[+t.dataset.bump];
+        html = `<div class="t-name">${escapeHtml(b.signal)}</div>` +
+          `<div class="t-row">${b.name} · ${b.noConnect ? "no connect" : b.net}${b.offDie ? " · OFF DIE" : ""}</div>` +
+          `<div class="t-row">center ${fmt(b.cx)}, ${fmt(b.cy)}</div>`;
+      } else if (t.dataset && t.dataset.route !== undefined && routes) {
+        html = routeTooltip(allRoutes()[+t.dataset.route]);
+      } else if (t.dataset && t.dataset.run) {
+        const [edge, n] = t.dataset.run.split("|");
+        const r = ring.edges[edge].runs[+n];
+        const fill = fillGap(geom, r.length).cells.reduce((acc, [c]) => (acc[c] = (acc[c] || 0) + 1, acc), {});
+        html = `<div class="t-name">Gap · ${fmt(r.length)} µm</div>` +
+          `<div class="t-row">${edge}, ${fmt(r.start)} → ${fmt(r.start + r.length)}</div>` +
+          Object.entries(fill).map(([c, n]) => `<div class="t-row">${n} × ${c}</div>`).join("");
+      }
+      if (!html) { tooltip.style.display = "none"; return; }
+      const wrap = document.getElementById("viewWrapper").getBoundingClientRect();
+      tooltip.innerHTML = html;
+      tooltip.style.display = "block";
+      const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
+      let left = e.clientX - wrap.left + 14, top = e.clientY - wrap.top + 14;
+      if (left + tw > wrap.width) left = e.clientX - wrap.left - tw - 14;
+      if (top + th > wrap.height) top = e.clientY - wrap.top - th - 14;
+      tooltip.style.left = left + "px";
+      tooltip.style.top = top + "px";
+    }
+
+    ["fillerMode", "showFlags", "showBumps", "showBumpLabels", "pinMode", "showRoutes", "showChannels"].forEach(id => document.getElementById(id).addEventListener("change", draw));
+    document.getElementById("ratsMode").addEventListener("change", updateRats);
+    document.getElementById("showPower").addEventListener("change", () => rebuild(false));
+    document.getElementById("showLabels").addEventListener("change", fitView);
+    // When the canvas changes size (window resize, the settings bar dragged or folded), keep
+    // the zoom and the centre where they were: the view just shows more or less around them.
+    let lastSize = null;
+    new ResizeObserver(() => {
+      const r = svg.getBoundingClientRect();
+      if (viewBox && lastSize && r.width > 0 && r.height > 0) {
+        const scale = lastSize.w / viewBox.w;                     // px per µm before the resize
+        const cx = viewBox.x + viewBox.w / 2, cy = viewBox.y + viewBox.h / 2;
+        const w = r.width / scale, h = r.height / scale;
+        viewBox = { x: cx - w / 2, y: cy - h / 2, w, h };
+        draw();
+      }
+      lastSize = { w: r.width, h: r.height };
+    }).observe(svg);
+
+    // The stackup supplies the power ring and redistribution layer names.
+    // Layers without a toggle remain visible.
+    const layerShown = name => !(name in layerOn) || layerOn[name];
+
+    function renderLayerBar() {
+      const bar = document.getElementById("layerBar");
+      const L = config && config.layers;
+      if (!L || L.error) { bar.innerHTML = ""; return; }
+      const uses = new Map();   // layer -> what it carries
+      for (const side of SIDES4) {
+        const m = L.sides[side];
+        if (!uses.has(m.name)) uses.set(m.name, [m, []]);
+        uses.get(m.name)[1].push(side);
+      }
+      const list = [...[...uses.values()].map(([m, sides]) => [m, `power ring: ${sides.join("/")}`]),
+                    ...L.rdl.filter(m => !uses.has(m.name)).map(m => [m, "redistribution: routes"])]
+                   .sort((a, b) => a[0].index - b[0].index);
+      bar.innerHTML = `<div class="layer-title">Layer</div>`;
+      for (const [m, what] of list) {
+        if (!(m.name in layerOn)) layerOn[m.name] = true;
+        const btn = document.createElement("button");
+        btn.className = "layer-btn" + (layerOn[m.name] ? " on" : "");
+        btn.title = `${m.name} (${what})`;
+        btn.innerHTML = `${escapeHtml(m.name)}<small>${m.direction === "horizontal" ? "horiz" : m.direction === "vertical" ? "vert" : "routes"}</small>`;
+        btn.addEventListener("click", () => {
+          layerOn[m.name] = !layerOn[m.name];
+          btn.classList.toggle("on", layerOn[m.name]);
+          draw();
+        });
+        // keep clicks on the buttons from starting a pan / deselecting
+        btn.addEventListener("mousedown", e => e.stopPropagation());
+        bar.appendChild(btn);
+      }
+    }
+
+    // ----------------------------- settings --------------------------------
+    function setConfigMessage(cls, text) {
+      document.getElementById("configMessages").innerHTML = text ? `<div class="msg ${cls}">${text}</div>` : "";
+      if (cls === "bad" && typeof drawer !== "undefined") { setDrawerOpen(true); showPane("settings"); }   // show the problem
+    }
+
+    // Use the same resolved project as the server's ring builder.
+    async function useHammerSettings(source) {
+      try {
+        const merged = await hammerSettings();
+        ({ kinds: KINDS, fillerPrefix: FILLER_PREFIX, corner: CORNER_CELL } = cellRoles(merged));
+        const edited = merged["_io-planner.bumps.edited_from"];
+        const next = configFromPlanner(merged, techData);
+        const g = makeGeom(next);
+        config = next; geom = g;
+        rawConfig = merged;
+        renderRouteForm();
+        renderLayerBar();
+        setConfigMessage(edited ? "ok" : "", edited ? `Bumps from <code>${escapeHtml(edited)}</code> (moved in the IO Floorplanner).` : "");
+        return true;
+      } catch (err) {
+        setConfigMessage("bad", `${escapeHtml(source)}: ${escapeHtml(err.message)}`);
+        return false;
+      }
+    }
+
+    // Save & Apply: server.py checks the text, saves it as the project YAML and rebuilds the
+    // ring so the router, floorplanner and command line all use it.
+    async function applyConfig() {
+      const text = document.getElementById("configText").value;
+      let data;
+      try {
+        const res = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                 body: JSON.stringify({ text }) });
+        data = await res.json();
+      } catch (err) {
+        setConfigMessage("bad", "Could not reach the Hammer IO Planner server. Your changes are unsaved.");
+        return;
+      }
+      if (!data.ok) { setConfigMessage("bad", escapeHtml(data.output.trim())); return; }
+      if (await loadConfigFile()) { await reloadIO(); setConfigMessage("ok", "Saved (not routed: press Route to update the routes)"); }
+      try { const bc = new BroadcastChannel("io-planner"); bc.postMessage({ type: "ring-built" }); bc.postMessage({ type: "config-saved" }); } catch (e) {}
+    }
+
+    async function loadConfigFile() {
+      if (typeof jsyaml === "undefined") {
+        setConfigMessage("bad", "Couldn't load js-yaml from cdnjs (needs internet)");
+        return false;
+      }
+      let text;
+      try {
+        const res = await fetch(CONFIG_FILE, { cache: "no-store" });
+        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+        text = await res.text();
+      } catch (err) {
+        setConfigMessage("bad", `Couldn't read <code>${CONFIG_FILE}</code>. ` +
+          `Serve the folder (<code>python3 server.py --project project.yml</code>) and open the page from there.`);
+        return false;
+      }
+      text = text.replace(/\r\n?/g, "\n");   // as a textarea holds it, so "unsaved" compares like with like
+      document.getElementById("configText").value = text;
+      const ok = await useHammerSettings(CONFIG_FILE);
+      fillSettingsForm(text);
+      return ok;
+    }
+
+    // The IO Floorplanner says when it has rebuilt the ring (Save & Build) or saved bump
+    // moves (Save Bumps / Revert Bumps): reload what changed.
+    try {
+      new BroadcastChannel("io-planner").onmessage = async e => {
+        if (!e.data) return;
+        if (e.data.type === "ring-built") reloadIO();
+        if (e.data.type === "config-saved" && await loadConfigFile()) { rebuild(true); loadRoutes(); }   // the floorplanner saved io-planner.yml
+        if (e.data.type === "bumps-saved" && await loadConfigFile()) { rebuild(false); loadRoutes(); }   // re-read the bumps and straps
+      };
+    } catch (e) { /* old browser: use the Reload button */ }
+
+    async function resetConfig() { await loadTech(); await loadConfigFile(); rebuild(true); }
+
+    // ------------------------- Planner settings as fields -------------------------
+    // The settings tab shows io-planner.yml as a form; "YAML" shows the text itself. The text stays
+    // the master copy: Save writes only the fields that changed into it (YamlEdit keeps every
+    // comment and everything else as it was), then saves as before (server.py checks it with
+    // io_ring.py, saves the project YAML and rebuilds the ring; routing waits for Route).
+    // io-planner.route isn't here: the Routing tab edits it.
+    const PC = "vlsi.inputs.placement_constraints";
+    var settingsMode = (() => { try { return localStorage.getItem("io-planner.settingsMode") === "text" ? "text" : "form"; } catch (e) { return "form"; } })();
+    var sfFields = [];        // the form's fields, as built from the last text loaded
+    var sfLoadedText = null;  // the text last loaded from (or saved to) the project YAML
+
+    // field kinds: number (opt. int), text, select, list (comma/space separated), edges, map
+    function settingsSections(own) {
+      const pcList = configGet(own, PC);
+      const pc = Array.isArray(pcList) ? Math.max(0, pcList.findIndex(c => c && c.type === "toplevel")) : 0;
+      return [
+        { title: "Die and core margins", sub: PC, fields: Array.isArray(pcList) ? [
+          { path: [PC, pc, "width"], label: "Die width", kind: "number", unit: "µm", min: 0, required: true },
+          { path: [PC, pc, "height"], label: "Die height", kind: "number", unit: "µm", min: 0, required: true },
+          ...["left", "right", "top", "bottom"].map(side =>
+            ({ path: [PC, pc, "margins", side], label: `Margin ${side}`, kind: "number", unit: "µm", min: 0, required: true })),
+        ] : [], empty: `No ${PC} in the project YAML. add it in the YAML view.` },
+        { title: "Core power ring", sub: "io-planner.power_ring", fields: [
+          { path: ["io-planner.power_ring", "nets"], label: "Nets", kind: "list", required: true, hint: "innermost first" },
+          { path: ["io-planner.power_ring", "width"], label: "Ring width", kind: "number", unit: "µm", min: 0, required: true },
+          { path: ["io-planner.power_ring", "spacing"], label: "Spacing", kind: "number", unit: "µm", min: 0, required: true },
+          { path: ["io-planner.power_ring", "offset"], label: "Offset", kind: "number", unit: "µm", min: 0, required: true, hint: "from the core boundary to the inner ring" },
+          ...["top", "bottom", "left", "right"].map(side =>
+            ({ path: ["io-planner.power_ring", "layers", side], label: `Layer ${side}`, kind: "text", required: true })),
+        ] },
+        { title: "IO cell pins", fields: [
+          { path: ["io-planner.pins.bump_pins"], label: "Bump-side pins", kind: "map", value: "list", keyHead: "Cell (prefix)", valueHead: "Pins",
+            hint: "redistribution landing pins for each cell type" },
+          { path: ["io-planner.pins.bump_layers"], label: "Pin layers", kind: "list", hint: "empty: any layer" },
+        ] },
+        { title: "Cell names", sub: "io-planner.view.name_to_cell", fields: [
+          { path: ["io-planner.view.name_to_cell"], label: "Cell from name", kind: "map", value: "text", keyHead: "Instance prefix", valueHead: "Cell",
+            hint: "guesses a pad's cell from its instance name (longest prefix wins)" },
+        ] },
+      ];
+    }
+
+    // Build the form from io-planner.yml text. base: the saved text to mark changes against
+    // (default: this text).
+    function fillSettingsForm(text, base) {
+      const box = document.getElementById("settingsForm");
+      let own, saved;
+      try {
+        own = (typeof jsyaml !== "undefined" && jsyaml.load(text)) || {};
+        saved = base === undefined || base === text ? own : (jsyaml.load(base) || {});
+      } catch (err) {
+        box.innerHTML = `<div class="sf-foot">Invalid project YAML (${escapeHtml(err.message)}); fix it in the YAML view.</div>`;
+        sfFields = [];
+        if (base === undefined) sfLoadedText = text;
+        markSettingsDirty();
+        return false;
+      }
+      box.innerHTML = "";
+      sfFields = [];
+      for (const sec of settingsSections(own)) {
+        const card = document.createElement("div");
+        card.className = "sf-card";
+        card.innerHTML = `<h3>${escapeHtml(sec.title)}</h3>` + (sec.sub ? `<div class="sub">${escapeHtml(sec.sub)}</div>` : "");
+        if (!sec.fields.length && sec.empty) card.insertAdjacentHTML("beforeend", `<div class="note">${escapeHtml(sec.empty)}</div>`);
+        for (const f of sec.fields) {
+          // io-planner.yml's own value; else, for display only, what the Hammer configs it lists give
+          const shown = pathGet(own, f.path), savedVal = pathGet(saved, f.path);
+          f.present = savedVal !== undefined;
+          f.orig = f.present ? savedVal : pathGet(rawConfig, f.path);
+          card.appendChild(buildField(f, shown !== undefined ? shown : pathGet(rawConfig, f.path)));
+          sfFields.push(f);
+        }
+        box.appendChild(card);
+      }
+      box.insertAdjacentHTML("beforeend", `<div class="sf-foot">Changed fields are marked in cyan. Routing settings (io-planner.route) are in the ` +
+        `Routing tab, and the tech plugin, IO ring and bump settings in the IO Floorplanner; anything not listed here, such as library overrides, is in the YAML view.</div>`);
+      if (base === undefined) sfLoadedText = text;
+      sfFields.forEach(f => onSettingsInput(f, true));
+      markSettingsDirty();
+      return true;
+    }
+
+    function onSettingsInput(f, quiet) {
+      const r = readField(f);
+      f.row.classList.toggle("changed", fieldChanged(f, r));
+      if (f.input) f.input.classList.toggle("bad", !!r.error);
+      if (f.rows) f.rows.querySelectorAll("input").forEach(x => x.classList.toggle("bad", !!r.error));
+      f.row.title = r.error || "";
+      if (!quiet) markSettingsDirty();
+    }
+
+    function settingsDirty() {
+      if (sfLoadedText === null) return false;
+      const ta = document.getElementById("configText");
+      if (ta.value !== sfLoadedText) return true;
+      return settingsMode === "form" && sfFields.some(f => fieldChanged(f, readField(f)));
+    }
+    function markSettingsDirty() {
+      const el = document.getElementById("settingsDirty");
+      if (el) el.textContent = settingsDirty() ? "Unsaved changes" : "";
+    }
+
+    // The YAML text with the form's changed fields written in, or { errors }.
+    function settingsTextFromForm(text) {
+      const errors = [];
+      for (const f of sfFields) {
+        const r = readField(f);
+        if (r.error) { errors.push(r.error); continue; }
+        if (!fieldChanged(f, r)) continue;
+        if (r.value === undefined) { if (YamlEdit.has(text, f.path)) text = YamlEdit.remove(text, f.path); }
+        else text = YamlEdit.set(text, f.path, r.value);
+      }
+      return errors.length ? { errors } : { text };
+    }
+
+    function showSettingsMode(mode) {
+      settingsMode = mode;
+      document.getElementById("settingsForm").hidden = mode !== "form";
+      document.getElementById("configText").hidden = mode !== "text";
+      document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+      try { localStorage.setItem("io-planner.settingsMode", mode); } catch (e) {}
+    }
+
+    // Switching keeps unsaved edits: fields -> text writes them into the text; text -> fields
+    // reads the text (which has to be valid YAML), still marking what differs from the file.
+    function switchSettingsMode(mode) {
+      if (mode === settingsMode) return;
+      const ta = document.getElementById("configText");
+      if (mode === "text") {
+        const r = settingsTextFromForm(ta.value);
+        if (r.errors) { setConfigMessage("bad", "Fix these first: " + r.errors.map(escapeHtml).join("<br>")); return; }
+        ta.value = r.text;
+        fillSettingsForm(r.text, sfLoadedText);
+        showSettingsMode("text");
+      } else {
+        try { jsyaml.load(ta.value); }
+        catch (err) { setConfigMessage("bad", `Not valid YAML, so it can't be shown as fields: ${escapeHtml(err.message)}`); return; }
+        fillSettingsForm(ta.value, sfLoadedText);
+        showSettingsMode("form");
+      }
+      if (document.querySelector("#configMessages .msg.bad")) setConfigMessage("", "");
+      markSettingsDirty();
+    }
+
+    async function saveSettings() {
+      const ta = document.getElementById("configText");
+      if (settingsMode === "form") {
+        const r = settingsTextFromForm(ta.value);
+        if (r.errors) { setConfigMessage("bad", "Not saved: " + r.errors.map(escapeHtml).join("<br>")); return; }
+        ta.value = r.text;
+      }
+      await applyConfig();
+      markSettingsDirty();
+    }
+
+    // ------------------------------ DRC rules ------------------------------
+    // The Routing tab reads the optional layer rules exported by tools/parse_rules.py.
+    const RULES_FILE = "../build/drc.yml";
+
+    async function loadRulesFile() {
+      if (typeof jsyaml === "undefined") return;
+      try {
+        const res = await fetch(RULES_FILE, { cache: "no-store" });
+        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+        drcRules = indexDrcRules(jsyaml.load(await res.text()));
+      } catch (err) {
+        drcRules = {};
+        console.warn(`${RULES_FILE}: ${err.message}`);
+      }
+      syncRouteInputs();   // the Routing tab's min width comes from these rules
+    }
+
+    // Index the extracted rules by uppercase layer name.
+    // Each layer lists one or more {source_path, rule} entries; the first one with a rule wins.
+    var drcRules = {};   // var: syncRouteInputs may run before this line does
+    function indexDrcRules(doc) {
+      const out = {};
+      for (const [name, entries] of Object.entries((doc && doc.rules) || {})) {
+        const list = Array.isArray(entries) ? entries : [entries];
+        const hit = list.find(e => e && typeof e === "object" && (e.rule || e.min_width !== undefined));
+        if (hit) out[String(name).toUpperCase()] = hit.rule || hit;
+      }
+      return out;
+    }
+    // Match the full routing layer name and return null if no minimum width is available.
+    function drcMinWidth(layer) {
+      const r = drcRules[String(layer || "").trim().toUpperCase()];
+      const v = r ? Number(r.min_width) : NaN;
+      return Number.isFinite(v) && v > 0 ? v : null;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    // --------------------------- settings drawer ---------------------------
+    // Under the canvas. Its height and whether it's folded are remembered per browser.
+    const drawer = document.getElementById("settingsDrawer");
+    function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function redrawSoon() {}   // the canvas's ResizeObserver redraws
+    // Which tab of the drawer shows: "routing" or "settings".
+    function showPane(name) {
+      if (name !== "settings") name = "routing";   // e.g. a remembered "rules" tab, now gone
+      document.querySelectorAll(".dtab").forEach(t => t.classList.toggle("on", t.dataset.pane === name));
+      document.querySelectorAll(".pane-actions").forEach(x => x.hidden = x.dataset.pane !== name);
+      document.getElementById("pane-routing").hidden = name !== "routing";
+      document.getElementById("pane-settings").hidden = name !== "settings";
+      showSettingsMode(settingsMode);
+      storeSet("io-planner.drawerPane", name);
+    }
+    function setDrawerOpen(open) {
+      drawer.classList.toggle("collapsed", !open);
+      storeSet("io-planner.settingsOpen", open ? "1" : "0");
+      redrawSoon();
+    }
+    // Tabs: "settings" (the project YAML, editable) and "rules" (build/drc.yml, read-only).
+    function setDrawerTab(tab) {
+      drawer.querySelectorAll(".drawer-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      drawer.querySelectorAll("[data-for]").forEach(e => { e.hidden = e.dataset.for !== tab; });
+      drawer.querySelectorAll("[data-pane]").forEach(e => { e.hidden = e.dataset.pane !== tab; });
+      storeSet("io-planner.drawerTab", tab);
+    }
+    (function () {
+      const h = storeGet("io-planner.settingsHeight");
+      if (h) drawer.style.height = h;
+      if (storeGet("io-planner.settingsOpen") === "0") drawer.classList.add("collapsed");
+      document.querySelectorAll(".dtab").forEach(t => t.addEventListener("click", () => {
+        if (drawer.classList.contains("collapsed")) setDrawerOpen(true);
+        showPane(t.dataset.pane);
+      }));
+      showPane(storeGet("io-planner.drawerPane") || "routing");
+      const grip = document.getElementById("drawerGrip");
+      grip.addEventListener("mousedown", e => {
+        e.preventDefault();
+        const startY = e.clientY, wasOpen = !drawer.classList.contains("collapsed");
+        const startH = wasOpen ? drawer.getBoundingClientRect().height : 0;
+        let moved = false;
+        drawer.classList.add("dragging");
+        const move = ev => {
+          const dy = ev.clientY - startY;
+          if (Math.abs(dy) > 3) moved = true;
+          if (!moved) return;
+          const want = startH - dy;
+          if (want < 110) { drawer.classList.add("collapsed"); return; }   // dragged down: fold away
+          drawer.classList.remove("collapsed");
+          drawer.style.height = Math.min(window.innerHeight * 0.85, want) + "px";
+        };
+        const up = () => {
+          window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
+          drawer.classList.remove("dragging");
+          if (!moved) { setDrawerOpen(!wasOpen); return; }               // a click: fold or unfold
+          if (!drawer.classList.contains("collapsed")) storeSet("io-planner.settingsHeight", drawer.style.height);
+          else drawer.style.height = storeGet("io-planner.settingsHeight") || (wasOpen ? startH + "px" : "");   // unfold to the last real size
+          setDrawerOpen(!drawer.classList.contains("collapsed"));
+        };
+        window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+      });
+      // Ctrl/Cmd+S in the settings (fields or text) saves and applies
+      for (const id of ["configText", "settingsForm"])
+        document.getElementById(id).addEventListener("keydown", e => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveSettings(); }
+        });
+      document.getElementById("configText").addEventListener("input", markSettingsDirty);
+      document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => switchSettingsMode(b.dataset.mode)));
+    })();
+
+    // ------------------------------ start ----------------------------------
+    renderLegend();
+    loadRulesFile();
+    loadTech().then(loadConfigFile).then(ok => {
+      if (ok) return reloadIO();
+      rebuild(true);
+    });
+  </script>
+</body>
+</html>

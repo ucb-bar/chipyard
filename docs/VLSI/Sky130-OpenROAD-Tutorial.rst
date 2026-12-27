@@ -22,11 +22,11 @@ This example gives a suggested file structure and build system. The ``vlsi/`` fo
 
   * This file is not used in this tutorial, but is required for the commercial tool flow. A template file for tool environment configuration. Fill in the install and license server paths for your environment. For SLICE and BWRC affiliates, example environment configs are found `here <https://github.com/ucb-bar/hammer/tree/master/e2e/env>`__.
 
-* ``example-vlsi-sky130``
+* ``hammer-driver-openroad``
 
   * Entry point to Hammer. Contains example placeholders for hooks.
 
-* ``example-sky130.yml``, ``example-openroad.yml``, ``example-designs/sky130-openroad.yml``
+* ``example-sky130-openroad.yml``, ``example-openroad.yml``, ``example-designs/sky130-openroad.yml``
 
   * Hammer IR for this tutorial. For SLICE and BWRC affiliates, an example Sky130 config is found `here <https://github.com/ucb-bar/hammer/tree/master/e2e/pdks>`__.
 
@@ -48,44 +48,48 @@ Prerequisites
 * Python 3.9+
 * OpenROAD flow tools (NOTE: tutorial may break with different tool versions):
 
-  * **Yosys 0.27+3** (synthesis), install `using conda <https://anaconda.org/litex-hub/yosys>`__ or `from source <https://yosyshq.net/yosys/download.html>`__
-  * **OpenROAD v2.0-7070-g0264023b6** (place-and-route), install `using conda <https://anaconda.org/litex-hub/openroad>`__ (note that GUI is disabled in conda package) or
-    `from source <https://github.com/The-OpenROAD-Project/OpenROAD/blob/master/docs/user/Build.md>`__ (git hash: 0264023b6c2a8ae803b8d440478d657387277d93)
-  * **KLayout 0.28.5** (DEF to GDSII conversion, DRC), install `using conda <https://anaconda.org/litex-hub/klayout>`__ or `from source <https://www.klayout.de/build.html>`__
-  * **Magic 8.3.376** (DRC), install `using conda <https://anaconda.org/litex-hub/magic>`__ or `from source <http://www.opencircuitdesign.com/magic/install.html>`__
-  * **NetGen 1.5.250** (LVS), install `using conda <https://anaconda.org/litex-hub/netgen>`__ or `from source <http://www.opencircuitdesign.com/netgen/install.html>`__
+  * **Yosys 0.72** (synthesis), from `conda-forge <https://anaconda.org/conda-forge/yosys>`__
+  * **OpenROAD 26Q1** (place-and-route), from the `jimfangx channel <https://anaconda.org/jimfangx/openroad>`__
+    (`feedstock <https://github.com/jimfangx/openroad-feedstock>`__; command-line build without the GUI).
+    Hammer's OpenROAD plugin is tested with this release.
+  * **KLayout 0.30.14** (DEF to GDSII conversion, DRC), from the `jimfangx channel <https://anaconda.org/jimfangx/klayout>`__
+    (`feedstock <https://github.com/jimfangx/klayout-feedstock>`__). This build includes Ruby, which KLayout DRC decks need;
+    conda-forge's ``klayout`` is built without it.
+  * **Magic 8.3.678** (DRC, and layout extraction for LVS), from `conda-forge <https://anaconda.org/conda-forge/magic>`__
+  * **Netgen 1.5.336** (LVS), from `conda-forge <https://anaconda.org/conda-forge/netgen-lvs>`__ (package ``netgen-lvs``)
 
-* Sky130A PDK, install `using conda <https://anaconda.org/litex-hub/open_pdks.sky130a>`__ or `these directions  <https://github.com/ucb-bar/hammer/blob/master/hammer/technology/sky130>`__
+* Sky130A PDK, open_pdks 1.0.617, installed with `ciel <https://github.com/fossi-foundation/ciel>`__.
+  Newer open_pdks builds require a newer Magic than conda-forge provides.
 * `Sram22 Sky130 SRAM macros  <https://github.com/rahulk29/sram22_sky130_macros>`__
 
   * These SRAM macros were generated using the `Sram22 SRAM generator  <https://github.com/rahulk29/sram22>`__ (still very heavily under development)
 
 Quick Prerequisite Setup
 ^^^^^^^^^^^^^^^^^^^^^^^^
-As of recently, most of the prerequisites of this tutorial may now be installed as conda packages.
-The prerequisite setup for this tutorial may eventually be scripted, but for now the directions to set them up are below.
-Note that we create a new conda environment for each tool because some of them have conflicting dependencies.
+The tools are installed as conda packages, each in its own environment inside the ``vlsi`` directory because some of them have conflicting dependencies.
+``example-openroad.yml`` already points Hammer at these environments.
 
 .. code-block:: shell
 
-    # channel settings so openroad/klayout install properly
-    conda config --set channel_priority true
-    conda config --add channels defaults
+    cd ~chipyard/vlsi
 
-    # download all files for Sky130A PDK
-    conda create -c litex-hub --prefix ~/.conda-sky130 open_pdks.sky130a=1.0.457_0_g32e8f23
+    # Sky130A PDK (open_pdks 1.0.617)
+    pip install ciel
+    ciel enable --pdk-family sky130 --pdk-root ~/sky130-pdk bd4da56c564e6d57794cd4cf4f8cbf807230f608
+    # Magic and Netgen locate the PDK's tech files through PDK_ROOT
+    export PDK_ROOT=~/sky130-pdk
+
     # clone the SRAM22 Sky130 SRAM macros
     git clone https://github.com/rahulk29/sram22_sky130_macros ~/sram22_sky130_macros
 
     # install all VLSI tools
-    conda create -c litex-hub --prefix ~/.conda-yosys yosys=0.27_4_gb58664d44
-    conda create -c litex-hub --prefix ~/.conda-openroad openroad=2.0_7070_g0264023b6
-    conda create -c litex-hub --prefix ~/.conda-klayout klayout=0.28.5_98_g87e2def28
-    conda create -c litex-hub --prefix ~/.conda-signoff magic=8.3.376_0_g5e5879c netgen=1.5.250_0_g178b172
+    conda create -y --prefix ./.conda-yosys    -c conda-forge yosys=0.72
+    conda create -y --prefix ./.conda-openroad -c jimfangx -c conda-forge jimfangx::openroad=26Q1
+    conda create -y --prefix ./.conda-klayout  -c jimfangx -c conda-forge jimfangx::klayout=0.30.14
+    conda create -y --prefix ./.conda-signoff  -c conda-forge magic=8.3.678 netgen-lvs=1.5.336
 
-    # revert conda settings
-    conda config --set channel_priority strict
-    conda config --remove channels defaults
+If conda is not an option for OpenROAD, ``vlsi/openroad-container`` runs the same OpenROAD release line from an
+`OpenROAD-flow-scripts <https://hub.docker.com/r/openroad/orfs>`__ docker/podman image; set ``par.openroad.openroad_bin`` to it.
 
 Initial Setup
 -------------
@@ -106,22 +110,22 @@ We will summarize a few files in this directory that will be important for the r
     cd ~chipyard/vlsi
 
 
-example-vlsi-sky130
-^^^^^^^^^^^^^^^^^^^
-This is the entry script with placeholders for hooks. In the ``ExampleDriver`` class, a list of hooks is passed in the ``get_extra_par_hooks``. Hooks are additional snippets of python and TCL (via ``x.append()``) to extend the Hammer APIs. Hooks can be inserted using the ``make_pre/post/replacement_hook`` methods as shown in this example. Refer to the Hammer documentation on hooks for a detailed description of how these are injected into the VLSI flow.
+hammer-driver-openroad
+^^^^^^^^^^^^^^^^^^^^^^
+This is the entry script for the open-source flow, with placeholders for hooks. (The Cadence flow uses ``hammer-driver-cadence`` instead; its hooks target Cadence tool steps.) In the ``ExampleDriver`` class, a list of hooks is passed in the ``get_extra_par_hooks``. Hooks are additional snippets of python and TCL (via ``x.append()``) to extend the Hammer APIs. Hooks can be inserted using the ``make_pre/post/replacement_hook`` methods as shown in this example. Refer to the Hammer documentation on hooks for a detailed description of how these are injected into the VLSI flow.
 
 
-example-sky130.yml
-^^^^^^^^^^^^^^^^^^
+example-sky130-openroad.yml
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
 This contains the Hammer configuration for this example project. Example clock constraints, power straps definitions, placement constraints, and pin constraints are given. Additional configuration for the extra libraries and tools are at the bottom.
 
-Add the following YAML keys to the top of this file to specify the location of the Sky130A PDK and SRAM macros.
+Set the following YAML keys at the top of this file to the locations of the Sky130A PDK and SRAM macros.
 
 .. code-block:: yaml
 
     # all ~ should be replaced with absolute paths to these directories
     # technology paths
-    technology.sky130.sky130A: ~/.conda-sky130/share/pdk/sky130A
+    technology.sky130.sky130A: ~/sky130-pdk/sky130A
     technology.sky130.sram22_sky130_macros: ~/sram22_sky130_macros
 
 example-openroad.yml
@@ -129,19 +133,17 @@ example-openroad.yml
 This contains the Hammer configuration for the OpenROAD tool flow.
 It selects tools for synthesis (Yosys), place and route (OpenROAD), DRC (KLayout or Magic), and LVS (NetGen).
 
-Add the following YAML keys to the top of this file to specify the locations of the tool binaries.
-Note that this is not required if the tools are already on your PATH.
+The tool binary paths at the bottom of this file point at the conda environments created in the ``vlsi`` directory above.
+If you installed the tools elsewhere, change these keys:
 
 .. code-block:: yaml
 
-    # all ~ should be replaced with absolute paths to these directories
-    # tool binary paths
-    synthesis.yosys.yosys_bin: ~/.conda-yosys/bin/yosys
-    par.openroad.openroad_bin: ~/.conda-openroad/bin/openroad
-    par.openroad.klayout_bin: ~/.conda-klayout/bin/klayout  # binary that OpenROAD calls for final GDS writeout
-    drc.klayout.klayout_bin: ~/.conda-klayout/bin/klayout   # binary that runs for DRC step
-    drc.magic.magic_bin: ~/.conda-signoff/bin/magic
-    lvs.netgen.netgen_bin: ~/.conda-signoff/bin/netgen
+    synthesis.yosys.yosys_bin: .conda-yosys/bin/yosys
+    par.openroad.openroad_bin: .conda-openroad/bin/openroad
+    par.openroad.klayout_bin: .conda-klayout/bin/klayout  # binary that OpenROAD calls for final GDS writeout
+    drc.klayout.klayout_bin: .conda-klayout/bin/klayout   # binary that runs for DRC step
+    drc.magic.magic_bin: .conda-signoff/bin/magic
+    lvs.netgen.netgen_bin: .conda-signoff/bin/netgen
 
 
 Building the Design
@@ -151,11 +153,14 @@ To elaborate the ``TinyRocketConfig`` and set up all prerequisites for the build
 
 .. code-block:: shell
 
-    make buildfile tutorial=sky130-openroad
+    export CONFIG=TinyRocketConfig
+    export HAMMER_EXEC=./hammer-driver-openroad
+    export INPUT_CONFS="example-openroad.yml example-sky130-openroad.yml example-designs/sky130-openroad.yml"
+    export ENABLE_YOSYS_FLOW=1
+    make buildfile
 
 The command ``make buildfile`` generates a set of Make targets in ``build/hammer.d``.
 It needs to be re-run if environment variables are changed.
-It is recommended that you edit these variables directly in the Makefile rather than exporting them to your shell environment.
 
 The ``buildfile`` make target has dependencies on both (1) the Verilog that is elaborated from all Chisel sources
 and (2) the mapping of memory instances in the design to SRAM macros;
@@ -165,15 +170,14 @@ This especially applies to the Sky130 Commercial vs OpenROAD tutorial flows, so 
 chipyard installations. If the wrong sources are generated, simply run ``make buildfile -B`` to rebuild all targets correctly.
 
 
-For the sake of brevity, in this tutorial we will set the Make variable ``tutorial=sky130-openroad``,
-which will cause additional variables to be set in ``tutorial.mk``, a few of which are summarized as follows:
+The variables above select what the flow runs on. They may be exported in your shell as shown, passed on each ``make`` command line, or set as the defaults near the top of ``vlsi/Makefile``. They must be the same for every ``make`` invocation below:
 
 * ``CONFIG=TinyRocketConfig`` selects the target generator config in the same manner as the rest of the Chipyard framework. This elaborates a stripped-down Rocket Chip in the interest of minimizing tool runtime.
-* ``tech_name=sky130`` sets a few more necessary paths in the ``Makefile``, such as the appropriate Hammer plugin
-* ``TOOLS_CONF`` and ``TECH_CONF`` select the approproate YAML configuration files, ``example-openroad.yml`` and ``example-sky130.yml``, which are described above
-* ``DESIGN_CONF`` and ``EXTRA_CONFS`` allow for additonal design-specific overrides of the Hammer IR in ``example-sky130.yml``
-* ``VLSI_OBJ_DIR=build-sky130-openroad`` gives the build directory a unique name to allow running multiple flows in the same repo. Note that for the rest of the tutorial we will still refer to this directory in file paths as ``build``, again for brevity.
-* ``VLSI_TOP`` is by default ``ChipTop``, which is the name of the top-level Verilog module generated in the Chipyard SoC configs. By instead setting ``VLSI_TOP=Rocket``, we can use the Rocket core as the top-level module for the VLSI flow, which consists only of a single RISC-V core (and no caches, peripherals, buses, etc). This is useful to run through this tutorial quickly, and does not rely on any SRAMs.
+* ``VLSI_TOP`` is by default ``ChipTop``, which is the name of the top-level Verilog module generated in the Chipyard SoC configs. By instead setting ``VLSI_TOP=Rocket``, we can use the Rocket core as the top-level module for the VLSI flow, which consists only of a single RISC-V core (and no caches, peripherals, buses, etc). This is useful to run through this tutorial quickly, and does not rely on any SRAMs. To do so, also append ``example-designs/sky130-rocket.yml`` to ``INPUT_CONFS``.
+* ``INPUT_CONFS`` lists the Hammer IR passed to Hammer, in order of increasing precedence: the tool configuration (``example-openroad.yml``), the technology configuration (``example-sky130-openroad.yml``), both described above, and design-specific overrides from ``example-designs/``. Append your own YAML files (e.g. tool/PDK install paths) to the end of this list.
+* ``HAMMER_EXEC=./hammer-driver-openroad`` selects the open-source flow's Hammer driver; the ``Makefile`` defaults to the Cadence flow's ``hammer-driver-cadence``. The ``Makefile`` also has a commented-out open-source block that sets ``HAMMER_EXEC``, ``TECH_CONF``, ``TOOLS_CONF`` and ``ENABLE_YOSYS_FLOW`` for you.
+* ``ENABLE_YOSYS_FLOW=1`` adjusts the Verilog emitted by CIRCT so that it can be read by Yosys.
+* ``tech_name`` defaults to ``sky130`` in the ``Makefile``, which selects the appropriate Hammer technology plugin. ``VLSI_OBJ_DIR`` (default ``build``) may be set to give the build directory a unique name, allowing multiple flows to run in the same repo.
 
 Running the VLSI Flow
 ---------------------
@@ -183,7 +187,7 @@ Synthesis
 
 .. code-block:: shell
 
-    make syn tutorial=sky130-openroad
+    make syn
 
 Post-synthesis logs and collateral are in ``build/syn-rundir``.
 
@@ -193,12 +197,7 @@ Place-and-Route
 ^^^^^^^^^^^^^^^
 .. code-block:: shell
 
-    make par tutorial=sky130-openroad
-
-Note that sometimes OpenROAD freezes on commands following the ``detailed_route`` step,
-so for now we recomment running place-and-route until the ``extraction`` step,
-then re-starting the flow at this step. See the :ref:`VLSI/Sky130-OpenROAD-Tutorial:VLSI Flow Control` documentation
-below for how to break up the flow into these steps.
+    make par
 
 After completion, the final database can be opened in an interactive OpenROAD session.
 Hammer generates a convenient script to launch these sessions
@@ -256,9 +255,9 @@ To run DRC & LVS and view the results:
 
 .. code-block:: shell
 
-    make drc tutorial=sky130-openroad
+    make drc
     ./build/chipyard.harness.TestHarness.TinyRocketConfig-ChipTop/drc-rundir/generated-scripts/view_drc
-    make lvs tutorial=sky130-openroad
+    make lvs
     ./build/chipyard.harness.TestHarness.TinyRocketConfig-ChipTop/lvs-rundir/generated-scripts/view_lvs
 
 Note that in ``sky130-openroad.yml`` we have set the following YAML keys:

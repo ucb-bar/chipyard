@@ -1,4 +1,4 @@
-# Override configurations in ../example-sky130.yml
+# Override configurations in ../example-sky130-openroad.yml
 
 # Specify clock signals
 # Relax the clock period for OpenROAD to meet timing

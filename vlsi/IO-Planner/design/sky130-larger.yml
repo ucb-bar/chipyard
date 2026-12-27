@@ -1,0 +1,199 @@
+# Large SKY130 wirebond padframe with spread placement.
+io-planner.hammer_configs: [../../example-sky130-larger-cadence.yml]
+vlsi.inputs.io_manifest: ../../generated-src/chipyard.harness.TestHarness.Sky130ShuttleConfig/chipyard.harness.TestHarness.Sky130ShuttleConfig.io.hammer.json
+vlsi.inputs.io_manifest_meta: prependlocal
+
+# Optional shuttle pinout and physical cells. Selected only by opening this project.
+io-planner.wirebond:
+  die_um: [10000, 25000]
+  layout: spread
+  automatic:
+    - sky130_ef_io__connect_vcchib_vccd_and_vswitch_vddio_and_vssio_vssa_vssd_slice_20um
+    - sky130_ef_io__com_bus_slice_10um
+    - sky130_ef_io__com_bus_slice_5um
+    - sky130_ef_io__com_bus_slice_1um
+  supply_masters:
+    - {"name": "sky130_ef_io__vccd_lvc_clamped_pad", "rail": "VCCD", "domain": "core", "direction": "power", "clamp": "LVC", "variant": "clamped", "width_um": 75, "height_um": 197.965, "pin": "VCCD_PAD", "bond": [10.27, 99.865, 64.67, 167.13]}
+    - {"name": "sky130_ef_io__vddio_hvc_clamped_pad", "rail": "VDDIO", "domain": "io", "direction": "power", "clamp": "HVC", "variant": "clamped", "width_um": 75, "height_um": 197.965, "pin": "VDDIO_PAD", "bond": [7.05, 103.085, 67.89, 163.91]}
+    - {"name": "sky130_ef_io__vssd_lvc_clamped_pad", "rail": "VSSD", "domain": "core", "direction": "ground", "clamp": "LVC", "variant": "clamped", "width_um": 75, "height_um": 197.965, "pin": "VSSD_PAD", "bond": [10.27, 99.865, 64.67, 167.13]}
+    - {"name": "sky130_ef_io__vssio_hvc_clamped_pad", "rail": "VSSIO", "domain": "io", "direction": "ground", "clamp": "HVC", "variant": "clamped", "width_um": 75, "height_um": 197.965, "pin": "VSSIO_PAD", "bond": [7.05, 103.085, 67.89, 163.91]}
+  sites:
+    - {"name": "corner_topleft", "kind": "corner", "category": "physical", "side": "NW", "io_cell": "sky130_ef_io__corner_pad", "instance": "corner_topleft"}
+    - {"name": "corner_topright", "kind": "corner", "category": "physical", "side": "NE", "io_cell": "sky130_ef_io__corner_pad", "instance": "corner_topright"}
+    - {"name": "corner_bottomright", "kind": "corner", "category": "physical", "side": "SE", "io_cell": "sky130_ef_io__corner_pad", "instance": "corner_bottomright"}
+    - {"name": "corner_bottomleft", "kind": "corner", "category": "physical", "side": "SW", "io_cell": "sky130_ef_io__corner_pad", "instance": "corner_bottomleft"}
+    - {"name": "VCCD_N1", "kind": "pad", "category": "power_core", "side": "N", "order": "1", "slot": "N1", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_0"}
+    - {"name": "VDDIO_N2", "kind": "pad", "category": "power_io", "side": "N", "order": "2", "slot": "N2", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_1"}
+    - {"name": "VSSIO_N3", "kind": "pad", "category": "power_io", "side": "N", "order": "3", "slot": "N3", "io_cell": "sky130_ef_io__vssio_hvc_clamped_pad", "direction": "ground", "instance": "clamp_2"}
+    - {"name": "VSSIO_N4", "kind": "pad", "category": "power_io", "side": "N", "order": "4", "slot": "N4", "io_cell": "sky130_ef_io__vssio_hvc_clamped_pad", "direction": "ground", "instance": "clamp_3"}
+    - {"slot": "N5", "order": "5", "pin": "clock_tap"}
+    - {"name": "VDDIO_N6", "kind": "pad", "category": "power_io", "side": "N", "order": "6", "slot": "N6", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_4"}
+    - {"name": "VCCD_N7", "kind": "pad", "category": "power_core", "side": "N", "order": "7", "slot": "N7", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_5"}
+    - {"name": "VDDIO_N8", "kind": "pad", "category": "power_io", "side": "N", "order": "8", "slot": "N8", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_6"}
+    - {"name": "VSSD_N9", "kind": "pad", "category": "power_core", "side": "N", "order": "9", "slot": "N9", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_7"}
+    - {"name": "VCCD_N10", "kind": "pad", "category": "power_core", "side": "N", "order": "10", "slot": "N10", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_8"}
+    - {"name": "VDDIO_N11", "kind": "pad", "category": "power_io", "side": "N", "order": "11", "slot": "N11", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_9"}
+    - {"name": "VSSIO_N12", "kind": "pad", "category": "power_io", "side": "N", "order": "12", "slot": "N12", "io_cell": "sky130_ef_io__vssio_hvc_clamped_pad", "direction": "ground", "instance": "clamp_10"}
+    - {"name": "VCCD_N13", "kind": "pad", "category": "power_core", "side": "N", "order": "13", "slot": "N13", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_11"}
+    - {"name": "VSSD_E70", "kind": "pad", "category": "power_core", "side": "E", "order": "1", "slot": "E70", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_12"}
+    - {"name": "VDDIO_E69", "kind": "pad", "category": "power_io", "side": "E", "order": "2", "slot": "E69", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_13"}
+    - {"name": "VCCD_E68", "kind": "pad", "category": "power_core", "side": "E", "order": "3", "slot": "E68", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_14"}
+    - {"slot": "E67", "order": "4", "pin": "serial_tl_0_clock_in"}
+    - {"slot": "E66", "order": "5", "pin": "serial_tl_0_in_valid"}
+    - {"slot": "E65", "order": "6", "pin": "serial_tl_0_in_ready"}
+    - {"slot": "E64", "order": "7", "pin": "custom_boot"}
+    - {"name": "VSSD_E63", "kind": "pad", "category": "power_core", "side": "E", "order": "8", "slot": "E63", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_15"}
+    - {"name": "VDDIO_E62", "kind": "pad", "category": "power_io", "side": "E", "order": "9", "slot": "E62", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_16"}
+    - {"name": "VCCD_E61", "kind": "pad", "category": "power_core", "side": "E", "order": "10", "slot": "E61", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_17"}
+    - {"slot": "E60", "order": "11", "pin": "serial_tl_0_in_bits_phit"}
+    - {"slot": "E59", "order": "12", "pin": "pad_nc_27"}
+    - {"slot": "E58", "order": "13", "pin": "pad_nc_0"}
+    - {"slot": "E57", "order": "14", "pin": "pad_nc_28"}
+    - {"slot": "E56", "order": "15", "pin": "pad_nc_29"}
+    - {"slot": "E55", "order": "16", "pin": "pad_nc_1"}
+    - {"slot": "E54", "order": "17", "pin": "pad_nc_30"}
+    - {"slot": "E53", "order": "18", "pin": "pad_nc_2"}
+    - {"name": "VSSD_E52", "kind": "pad", "category": "power_core", "side": "E", "order": "19", "slot": "E52", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_18"}
+    - {"name": "VDDIO_E51", "kind": "pad", "category": "power_io", "side": "E", "order": "20", "slot": "E51", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_19"}
+    - {"name": "VCCD_E50", "kind": "pad", "category": "power_core", "side": "E", "order": "21", "slot": "E50", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_20"}
+    - {"slot": "E49", "order": "22", "pin": "pad_nc_31"}
+    - {"slot": "E48", "order": "23", "pin": "pad_nc_32"}
+    - {"slot": "E47", "order": "24", "pin": "pad_nc_3"}
+    - {"slot": "E46", "order": "25", "pin": "pad_nc_33"}
+    - {"slot": "E45", "order": "26", "pin": "pad_nc_4"}
+    - {"slot": "E44", "order": "27", "pin": "pad_nc_34"}
+    - {"slot": "E43", "order": "28", "pin": "pad_nc_5"}
+    - {"slot": "E42", "order": "29", "pin": "pad_nc_35"}
+    - {"name": "VSSD_E41", "kind": "pad", "category": "power_core", "side": "E", "order": "30", "slot": "E41", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_21"}
+    - {"name": "VDDIO_E40", "kind": "pad", "category": "power_io", "side": "E", "order": "31", "slot": "E40", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_22"}
+    - {"name": "VCCD_E39", "kind": "pad", "category": "power_core", "side": "E", "order": "32", "slot": "E39", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_23"}
+    - {"name": "VCCD_E38", "kind": "pad", "category": "power_core", "side": "E", "order": "33", "slot": "E38", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_24"}
+    - {"name": "VDDIO_E37", "kind": "pad", "category": "power_io", "side": "E", "order": "34", "slot": "E37", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_25"}
+    - {"name": "VSSD_E36", "kind": "pad", "category": "power_core", "side": "E", "order": "35", "slot": "E36", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_26"}
+    - {"slot": "E35", "order": "36", "pin": "pad_nc_36"}
+    - {"slot": "E34", "order": "37", "pin": "pad_nc_6"}
+    - {"slot": "E33", "order": "38", "pin": "pad_nc_37"}
+    - {"slot": "E32", "order": "39", "pin": "pad_nc_7"}
+    - {"slot": "E31", "order": "40", "pin": "pad_nc_38"}
+    - {"slot": "E30", "order": "41", "pin": "pad_nc_8"}
+    - {"slot": "E29", "order": "42", "pin": "pad_nc_39"}
+    - {"slot": "E28", "order": "43", "pin": "pad_nc_40"}
+    - {"name": "VSSD_E27", "kind": "pad", "category": "power_core", "side": "E", "order": "44", "slot": "E27", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_27"}
+    - {"name": "VDDIO_E26", "kind": "pad", "category": "power_io", "side": "E", "order": "45", "slot": "E26", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_28"}
+    - {"name": "VCCD_E25", "kind": "pad", "category": "power_core", "side": "E", "order": "46", "slot": "E25", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_29"}
+    - {"slot": "E24", "order": "47", "pin": "pad_nc_9"}
+    - {"slot": "E23", "order": "48", "pin": "pad_nc_41"}
+    - {"slot": "E22", "order": "49", "pin": "pad_nc_10"}
+    - {"slot": "E21", "order": "50", "pin": "pad_nc_42"}
+    - {"slot": "E20", "order": "51", "pin": "pad_nc_43"}
+    - {"slot": "E19", "order": "52", "pin": "pad_nc_11"}
+    - {"slot": "E18", "order": "53", "pin": "pad_nc_44"}
+    - {"slot": "E17", "order": "54", "pin": "pad_nc_12"}
+    - {"name": "VSSD_E16", "kind": "pad", "category": "power_core", "side": "E", "order": "55", "slot": "E16", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_30"}
+    - {"name": "VDDIO_E15", "kind": "pad", "category": "power_io", "side": "E", "order": "56", "slot": "E15", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_31"}
+    - {"name": "VCCD_E14", "kind": "pad", "category": "power_core", "side": "E", "order": "57", "slot": "E14", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_32"}
+    - {"name": "VCCD_E13", "kind": "pad", "category": "power_core", "side": "E", "order": "58", "slot": "E13", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_33"}
+    - {"name": "VDDIO_E12", "kind": "pad", "category": "power_io", "side": "E", "order": "59", "slot": "E12", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_34"}
+    - {"name": "IO_FILLER_MANUAL_E_1", "kind": "filler", "category": "physical", "side": "E", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_E_1", "anchor": "E11", "placement": "before"}
+    - {"name": "VSSD_E11", "kind": "pad", "category": "power_core", "side": "E", "order": "60", "slot": "E11", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_35"}
+    - {"name": "VSSD_E10", "kind": "pad", "category": "power_core", "side": "E", "order": "61", "slot": "E10", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_36"}
+    - {"name": "VDDIO_E9", "kind": "pad", "category": "power_io", "side": "E", "order": "62", "slot": "E9", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_37"}
+    - {"name": "VCCD_E8", "kind": "pad", "category": "power_core", "side": "E", "order": "63", "slot": "E8", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_38"}
+    - {"name": "VCCD_E7", "kind": "pad", "category": "power_core", "side": "E", "order": "64", "slot": "E7", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_39"}
+    - {"name": "VDDIO_E6", "kind": "pad", "category": "power_io", "side": "E", "order": "65", "slot": "E6", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_40"}
+    - {"name": "VSSD_E5", "kind": "pad", "category": "power_core", "side": "E", "order": "66", "slot": "E5", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_41"}
+    - {"name": "VSSD_E4", "kind": "pad", "category": "power_core", "side": "E", "order": "67", "slot": "E4", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_42"}
+    - {"name": "VDDIO_E3", "kind": "pad", "category": "power_io", "side": "E", "order": "68", "slot": "E3", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_43"}
+    - {"name": "IO_FILLER_MANUAL_E_2", "kind": "filler", "category": "physical", "side": "E", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_E_2", "anchor": "E2", "placement": "before"}
+    - {"name": "VCCD_E2", "kind": "pad", "category": "power_core", "side": "E", "order": "69", "slot": "E2", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_44"}
+    - {"name": "VCCD_E1", "kind": "pad", "category": "power_core", "side": "E", "order": "70", "slot": "E1", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_45"}
+    - {"name": "VCCD_S1", "kind": "pad", "category": "power_core", "side": "S", "order": "1", "slot": "S1", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_46"}
+    - {"slot": "S2", "order": "2", "pin": "reset", "role": "reset"}
+    - {"name": "IO_FILLER_RESET_TAP", "kind": "filler", "category": "physical", "side": "S", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_RESET_TAP", "anchor": "S2", "placement": "after"}
+    - {"slot": "S3", "order": "3", "pin": "clock"}
+    - {"name": "IO_FILLER_MANUAL_S_2", "kind": "filler", "category": "physical", "side": "S", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_S_2", "anchor": "S4", "placement": "before"}
+    - {"name": "VCCD_S4", "kind": "pad", "category": "power_core", "side": "S", "order": "4", "slot": "S4", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_47"}
+    - {"name": "VDDIO_S5", "kind": "pad", "category": "power_io", "side": "S", "order": "5", "slot": "S5", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_48"}
+    - {"name": "VSSD_S6", "kind": "pad", "category": "power_core", "side": "S", "order": "6", "slot": "S6", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_49"}
+    - {"name": "VCCD_S7", "kind": "pad", "category": "power_core", "side": "S", "order": "7", "slot": "S7", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_50"}
+    - {"name": "VDDIO_S8", "kind": "pad", "category": "power_io", "side": "S", "order": "8", "slot": "S8", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_51"}
+    - {"name": "VSSD_S9", "kind": "pad", "category": "power_core", "side": "S", "order": "9", "slot": "S9", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_52"}
+    - {"name": "VCCD_S10", "kind": "pad", "category": "power_core", "side": "S", "order": "10", "slot": "S10", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_53"}
+    - {"name": "VDDIO_S11", "kind": "pad", "category": "power_io", "side": "S", "order": "11", "slot": "S11", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_54"}
+    - {"name": "VSSIO_S12", "kind": "pad", "category": "power_io", "side": "S", "order": "12", "slot": "S12", "io_cell": "sky130_ef_io__vssio_hvc_clamped_pad", "direction": "ground", "instance": "clamp_55"}
+    - {"name": "IO_FILLER_MANUAL_S_3", "kind": "filler", "category": "physical", "side": "S", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_S_3", "anchor": "S13", "placement": "before"}
+    - {"name": "IO_FILLER_POR_TAP", "kind": "filler", "category": "physical", "side": "S", "io_cell": "sky130_ef_io__connect_vcchib_vccd_and_vswitch_vddio_and_vssio_vssa_vssd_slice_20um", "instance": "IO_FILLER_POR_TAP", "offset_um": "9676"}
+    - {"name": "VCCD_S13", "kind": "pad", "category": "power_core", "side": "S", "order": "13", "slot": "S13", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_56"}
+    - {"name": "VSSD_W70", "kind": "pad", "category": "power_core", "side": "W", "order": "1", "slot": "W70", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_57"}
+    - {"name": "VDDIO_W69", "kind": "pad", "category": "power_io", "side": "W", "order": "2", "slot": "W69", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_58"}
+    - {"name": "VCCD_W68", "kind": "pad", "category": "power_core", "side": "W", "order": "3", "slot": "W68", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_59"}
+    - {"slot": "W67", "order": "4", "pin": "serial_tl_0_out_valid"}
+    - {"slot": "W66", "order": "5", "pin": "serial_tl_0_out_ready"}
+    - {"slot": "W65", "order": "6", "pin": "jtag_TCK"}
+    - {"slot": "W64", "order": "7", "pin": "jtag_TDI"}
+    - {"slot": "W63", "order": "8", "pin": "jtag_TDO"}
+    - {"slot": "W62", "order": "9", "pin": "jtag_TMS"}
+    - {"slot": "W61", "order": "10", "pin": "jtag_reset"}
+    - {"slot": "W60", "order": "11", "pin": "uart_0_txd"}
+    - {"slot": "W59", "order": "12", "pin": "uart_0_rxd"}
+    - {"name": "VSSD_W58", "kind": "pad", "category": "power_core", "side": "W", "order": "13", "slot": "W58", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_60"}
+    - {"name": "VDDIO_W57", "kind": "pad", "category": "power_io", "side": "W", "order": "14", "slot": "W57", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_61"}
+    - {"name": "VCCD_W56", "kind": "pad", "category": "power_core", "side": "W", "order": "15", "slot": "W56", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_62"}
+    - {"slot": "W55", "order": "16", "pin": "serial_tl_0_out_bits_phit"}
+    - {"slot": "W54", "order": "17", "pin": "pad_nc_45"}
+    - {"slot": "W53", "order": "18", "pin": "pad_nc_13"}
+    - {"slot": "W52", "order": "19", "pin": "pad_nc_46"}
+    - {"slot": "W51", "order": "20", "pin": "pad_nc_14"}
+    - {"slot": "W50", "order": "21", "pin": "pad_nc_47"}
+    - {"slot": "W49", "order": "22", "pin": "pad_nc_48"}
+    - {"slot": "W48", "order": "23", "pin": "pad_nc_15"}
+    - {"name": "VSSD_W47", "kind": "pad", "category": "power_core", "side": "W", "order": "24", "slot": "W47", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_63"}
+    - {"name": "VDDIO_W46", "kind": "pad", "category": "power_io", "side": "W", "order": "25", "slot": "W46", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_64"}
+    - {"name": "VCCD_W45", "kind": "pad", "category": "power_core", "side": "W", "order": "26", "slot": "W45", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_65"}
+    - {"slot": "W44", "order": "27", "pin": "pad_nc_49"}
+    - {"slot": "W43", "order": "28", "pin": "pad_nc_16"}
+    - {"slot": "W42", "order": "29", "pin": "pad_nc_50"}
+    - {"slot": "W41", "order": "30", "pin": "pad_nc_17"}
+    - {"slot": "W40", "order": "31", "pin": "pad_nc_51"}
+    - {"slot": "W39", "order": "32", "pin": "pad_nc_18"}
+    - {"slot": "W38", "order": "33", "pin": "pad_nc_52"}
+    - {"slot": "W37", "order": "34", "pin": "pad_nc_53"}
+    - {"name": "VSSD_W36", "kind": "pad", "category": "power_core", "side": "W", "order": "35", "slot": "W36", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_66"}
+    - {"name": "VDDIO_W35", "kind": "pad", "category": "power_io", "side": "W", "order": "36", "slot": "W35", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_67"}
+    - {"name": "VCCD_W34", "kind": "pad", "category": "power_core", "side": "W", "order": "37", "slot": "W34", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_68"}
+    - {"name": "VCCD_W33", "kind": "pad", "category": "power_core", "side": "W", "order": "38", "slot": "W33", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_69"}
+    - {"name": "VDDIO_W32", "kind": "pad", "category": "power_io", "side": "W", "order": "39", "slot": "W32", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_70"}
+    - {"name": "VSSD_W31", "kind": "pad", "category": "power_core", "side": "W", "order": "40", "slot": "W31", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_71"}
+    - {"slot": "W30", "order": "41", "pin": "pad_nc_19"}
+    - {"slot": "W29", "order": "42", "pin": "pad_nc_54"}
+    - {"slot": "W28", "order": "43", "pin": "pad_nc_20"}
+    - {"slot": "W27", "order": "44", "pin": "pad_nc_55"}
+    - {"slot": "W26", "order": "45", "pin": "pad_nc_21"}
+    - {"slot": "W25", "order": "46", "pin": "pad_nc_56"}
+    - {"slot": "W24", "order": "47", "pin": "pad_nc_22"}
+    - {"slot": "W23", "order": "48", "pin": "pad_nc_57"}
+    - {"name": "VSSD_W22", "kind": "pad", "category": "power_core", "side": "W", "order": "49", "slot": "W22", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_72"}
+    - {"name": "IO_FILLER_MANUAL_W_1", "kind": "filler", "category": "physical", "side": "W", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_W_1", "anchor": "W22", "placement": "after"}
+    - {"name": "VDDIO_W21", "kind": "pad", "category": "power_io", "side": "W", "order": "50", "slot": "W21", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_73"}
+    - {"name": "VCCD_W20", "kind": "pad", "category": "power_core", "side": "W", "order": "51", "slot": "W20", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_74"}
+    - {"slot": "W19", "order": "52", "pin": "pad_nc_23"}
+    - {"slot": "W18", "order": "53", "pin": "pad_nc_58"}
+    - {"slot": "W17", "order": "54", "pin": "pad_nc_59"}
+    - {"slot": "W16", "order": "55", "pin": "pad_nc_24"}
+    - {"slot": "W15", "order": "56", "pin": "pad_nc_60"}
+    - {"slot": "W14", "order": "57", "pin": "pad_nc_25"}
+    - {"slot": "W13", "order": "58", "pin": "pad_nc_61"}
+    - {"slot": "W12", "order": "59", "pin": "pad_nc_26"}
+    - {"name": "VSSD_W11", "kind": "pad", "category": "power_core", "side": "W", "order": "60", "slot": "W11", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_75"}
+    - {"name": "IO_FILLER_MANUAL_W_2", "kind": "filler", "category": "physical", "side": "W", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_W_2", "anchor": "W11", "placement": "after"}
+    - {"name": "VDDIO_W10", "kind": "pad", "category": "power_io", "side": "W", "order": "61", "slot": "W10", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_76"}
+    - {"name": "VCCD_W9", "kind": "pad", "category": "power_core", "side": "W", "order": "62", "slot": "W9", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_77"}
+    - {"name": "VCCD_W8", "kind": "pad", "category": "power_core", "side": "W", "order": "63", "slot": "W8", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_78"}
+    - {"name": "VDDIO_W7", "kind": "pad", "category": "power_io", "side": "W", "order": "64", "slot": "W7", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_79"}
+    - {"name": "VSSD_W6", "kind": "pad", "category": "power_core", "side": "W", "order": "65", "slot": "W6", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_80"}
+    - {"name": "VSSD_W5", "kind": "pad", "category": "power_core", "side": "W", "order": "66", "slot": "W5", "io_cell": "sky130_ef_io__vssd_lvc_clamped_pad", "direction": "ground", "instance": "clamp_81"}
+    - {"name": "VDDIO_W4", "kind": "pad", "category": "power_io", "side": "W", "order": "67", "slot": "W4", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_82"}
+    - {"name": "VCCD_W3", "kind": "pad", "category": "power_core", "side": "W", "order": "68", "slot": "W3", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_83"}
+    - {"name": "IO_FILLER_MANUAL_W_3", "kind": "filler", "category": "physical", "side": "W", "io_cell": "sky130_ef_io__com_bus_slice_20um", "instance": "IO_FILLER_MANUAL_W_3", "anchor": "W3", "placement": "after"}
+    - {"name": "VDDIO_W2", "kind": "pad", "category": "power_io", "side": "W", "order": "69", "slot": "W2", "io_cell": "sky130_ef_io__vddio_hvc_clamped_pad", "direction": "power", "instance": "clamp_84"}
+    - {"name": "VCCD_W1", "kind": "pad", "category": "power_core", "side": "W", "order": "70", "slot": "W1", "io_cell": "sky130_ef_io__vccd_lvc_clamped_pad", "direction": "power", "instance": "clamp_85"}

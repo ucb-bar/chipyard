@@ -1,3 +1,8 @@
+# Sky130 technology config for the open-source flow (Yosys / OpenROAD /
+# KLayout or Magic / Netgen). Pair with example-openroad.yml and
+# ./hammer-driver-openroad (see the open-source block in the Makefile).
+# The Cadence flow uses example-sky130[-larger]-cadence.yml instead.
+
 # Technology Setup
 # Technology used is Sky130
 vlsi.core.technology: "hammer.technology.sky130"
@@ -6,11 +11,23 @@ vlsi.core.max_threads: 12
 
 # Technology paths
 technology.sky130:
-  sky130A: "/path/to/sky130A"
-  sram22_sky130_macros: "/path/to/sram22_sky130_macros"
+  sky130A: "/tools/SkyWater/130/open-pdks/sky130/sky130A"
+  sram22_sky130_macros: "/tools/SkyWater/130/sram22_sky130_macros"
+
+  # Open-source standard cells from the openPDKs install above
+  stdcell_library: "sky130_fd_sc_hd"
+
+  # Extra tapeout collateral (modified level shifter, PoR, IO slices) that the
+  # Sky130 plugin loads alongside the openPDKs install
+  misc_tapeout_collateral: "/tools/SkyWater/130/cadence-skywater-130-pdk"
 
   # this key is OPTIONAL, no NDA files will be used if it does not point to a valid path
   sky130_nda: "/path/to/skywater-src-nda"
+
+# Layer map for KLayout's DEF -> GDS streamout at the end of OpenROAD P&R.
+# The PDK's sky130A.lyt leaves its LEF/DEF layer map empty, so pass it here.
+par.inputs.gds_map_file: "${technology.sky130.sky130A}/libs.tech/klayout/tech/sky130A.map"
+par.inputs.gds_map_file_meta: lazysubst
 
 # General Hammer Inputs
 

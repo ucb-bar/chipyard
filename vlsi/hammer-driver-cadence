@@ -1,0 +1,1987 @@
+#!/usr/bin/env python3
+#
+# Hammer driver for the Cadence Sky130 flow (Genus / Innovus / Pegasus); see
+# the Cadence block in the Makefile. Its hooks target Cadence tool steps, so the
+# open-source flow uses ./hammer-driver-openroad instead.
+
+import json
+import os
+from decimal import Decimal, ROUND_CEILING
+from pathlib import Path
+from types import SimpleNamespace
+from typing import List
+
+import hammer.tech as hammer_tech
+from hammer.technology.sky130.io_plan import load_plan, PlanningContext, POR_RIGHT_INSET
+from hammer.technology.sky130.power import SIMPLE_POR_POWER, repair_io_power
+from hammer.utils import get_or_else, optional_map
+from hammer.vlsi import CLIDriver, HammerTool, HammerToolHookAction, HammerPlaceAndRouteTool
+
+
+PERSISTENT_CHIPTOP_IO_NETS = ("VDDIO", "VDD", "VDDA", "VSS") # from nets surfaced in the power plan - see sky130.cpf
+
+
+def chiptop_io_plan(x: HammerTool):
+    """Read the selected CSV for both placement and promoted port assignment."""
+    try:
+        path = x.get_setting("technology.sky130.io_plan_csv")
+    except KeyError:
+        path = None
+    if not path:
+        # Saved pre-CSV project snapshots select one of these generated files.
+        # Preserve their matching plan rather than silently loading the small ring.
+        legacy = Path(x.get_setting("technology.sky130.io_file")).name
+        known = {"chip-sky130.io": "example-sky130-pin-map.csv",
+                 "chip-sky130-larger.io": "example-sky130-pin-map-larger.csv"}
+        if legacy not in known:
+            raise ValueError("Set technology.sky130.io_plan_csv to the IO planning CSV")
+        path = Path(__file__).resolve().parent / known[legacy]
+    config = {"vlsi.inputs.top_module": x.top_module,
+              "vlsi.inputs.placement_constraints": x.get_setting("vlsi.inputs.placement_constraints"),
+              "technology.sky130.sky130A": x.get_setting("technology.sky130.sky130A")}
+    lef_files = None
+    if hasattr(x, "technology"):
+        lef_files = x.technology.read_libs([hammer_tech.filters.lef_filter],
+                                         hammer_tech.HammerTechnologyUtils.to_plain_item)
+    context = PlanningContext.from_config(config, lef_files)
+    return load_plan(Path(os.path.expandvars(str(path))), context=context)
+
+CHIPTOP_DONT_TOUCH_NETS = ["_commonIO_AMUXBUS_A_wire", "_commonIO_AMUXBUS_B_wire"]
+SKY130_USE_IO_CELLS_SETTING = "technology.sky130.use_io_cells"
+
+
+def use_io_cells(x: HammerTool) -> bool:
+    """Return whether this run should include the chip-level Sky130 IO ring."""
+    cache_attr = "_sky130_use_io_cells"
+    cached = getattr(x, cache_attr, None)
+    if cached is not None:
+        return bool(cached)
+
+    try:
+        enabled = x.get_setting(SKY130_USE_IO_CELLS_SETTING)
+    except KeyError:
+        # Preserve the historical chip-level flow for configurations that do
+        # not yet contain the new setting.
+        enabled = True
+
+    if not isinstance(enabled, bool):
+        raise TypeError(f"{SKY130_USE_IO_CELLS_SETTING} must be a boolean")
+
+    setattr(x, cache_attr, enabled)
+    return enabled
+
+# ================ SYNTHESIS HOOOKS ===============
+
+# TODO(jimfang) unused for now, does this break things?
+def syn_design_effort(x: HammerTool) -> bool:
+    x.append("""
+    set_db syn_global_effort high
+    """)
+    return True
+
+def check_timing_intent(x: HammerTool) -> bool:
+    x.append('check_timing_intent -verbose')
+    return True
+
+# dont optimize out hard macros (ex: level shifter)
+def dont_touch(x: HammerTool) -> bool:
+    x.append('set_dont_touch [get_db insts -if {.base_cell.base_class == block}]')
+    return True
+
+def donttouch_iocells(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    x.append('set_dont_touch [get_db insts -if {.base_cell.name == sky130_ef_io__*}] true')
+    return True
+
+def flatten_analog_driver(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    # AnalogDriver is a kludge to get FIRRTL to understand how to connect nets
+    # together, they should get dissolved
+    x.append(r'''
+set analog_drivers [get_db hinsts -if {.module.name == AnalogDriver*}]
+if {[llength $analog_drivers] > 0} {
+    ungroup $analog_drivers
+}
+''')
+    return True
+
+def chiptop_dont_touch(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    x.append("set_dont_touch [get_nets {%s}] true" % " ".join(CHIPTOP_DONT_TOUCH_NETS))
+    return True
+
+# ============== PAR HOOKS =============
+
+def set_routing_layers(x: HammerTool) -> bool:
+    # cadence std cells use met1 for pins
+    x.append("""
+set_db design_bottom_routing_layer met1
+set_db design_top_routing_layer met5
+
+##############################################################
+# Soft routing preference for ordinary signal nets.
+#
+# Keep the result as DB objects. Do NOT convert to .name and
+# pass 100k+ strings through set_route_attributes.
+##############################################################
+
+# set signal_nets [get_db nets -if {
+#     .is_power == false &&
+#     .is_ground == false
+# }]
+
+# puts "##### Applying M2-M5 preference to [llength $signal_nets] signal nets"
+
+set_route_attributes \
+    -nets * \
+    -bottom_preferred_routing_layer 2 \
+    -top_preferred_routing_layer 5 \
+    -preferred_routing_layer_effort high
+
+puts "##### Finished M2-M5 preferred-routing setup"
+    """)
+    return True 
+
+# def set_routing_layers(x: HammerTool) -> bool:
+#     x.append(r'''
+#     ##############################################################
+#     # M1 routing policy
+#     #
+#     # Outside core:
+#     #   - normal signal routing may use M1
+#     #
+#     # Inside/near core:
+#     #   - no automatically-routed signal wires on M1
+#     #   - PG routing/straps are allowed on M1
+#     #   - fixed/manual SRAM M1 escape shapes are allowed
+#     #   - cell M1 pins/shapes/rails are unaffected
+#     #
+#     # This is a ROUTING blockage only. It does not constrain
+#     # standard-cell placement.
+#     ##############################################################
+
+#     puts "##### restrict_met1_to_outside_core: allow M1 globally"
+#     set_db design_bottom_routing_layer met1
+
+#     # Common UI core bbox:
+#     # {llx lly urx ury}
+#     lassign [lindex [get_db current_design .core_bbox] 0] \
+#         core_llx core_lly core_urx core_ury
+
+#     # Push the M1 signal-routing prohibition slightly outside the
+#     # core so IO routes transition M1 -> M2 before reaching it.
+#     set m1_guard 2.0
+
+#     set m1_block_bbox [list \
+#         [expr {$core_llx - $m1_guard}] \
+#         [expr {$core_lly - $m1_guard}] \
+#         [expr {$core_urx + $m1_guard}] \
+#         [expr {$core_ury + $m1_guard}] \
+#     ]
+
+#     puts "##### core bbox           = [get_db current_design .core_bbox]"
+#     puts "##### M1 signal block bbox = $m1_block_bbox"
+
+#     ##############################################################
+#     # Block NORMAL SIGNAL routing on M1.
+#     #
+#     # -except_pg_nets is important:
+#     #   VDD/VSS special routing, rails, straps, etc. may still
+#     #   occupy M1 inside the core.
+#     ##############################################################
+#     create_route_blockage \
+#         -name core_met1_signal_block \
+#         -layers {met1} \
+#         -except_pg_nets \
+#         -rects [list $m1_block_bbox]
+
+#     puts "##### restrict_met1_to_outside_core: done"
+#     ''')
+#     return True
+
+def connect_core_stripes_to_ring(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    # connect floating stripes on met4/met5 in core area to power ring via layers met3-met5 (permissive), no jogging allowed
+    x.append('''
+route_special -connect floating_stripe -floating_stripe_target ring -nets {VDD VSS} -stripe_layer_range {met4 met5} -allow_jogging 0 -layer_change_range {met3 met5} -crossover_via_layer_range {met3 met5} -detailed_log
+''')
+    return True
+
+def assign_chiptop_io_pins(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        x.logger.info(
+            "Sky130 IO cells are disabled; placing block ports from "
+            "vlsi.inputs.pin.assignments"
+        )
+        # The driver removes Hammer's place_pins step below so the IO-ring
+        # flow can replace it. Invoke that standard implementation here for
+        # block-level P&R.
+        return x.place_pins()  # type: ignore[attr-defined]
+
+    chiptop_io_nets = chiptop_io_plan(x).signal_nets()
+    chiptop_io_nets += [net for net in PERSISTENT_CHIPTOP_IO_NETS if net not in chiptop_io_nets]
+    x.logger.info("CHIPTOP_IO_NETS: {}".format(" ".join(chiptop_io_nets)))
+    x.append(f'''
+set_promoted_macro_pin -insts *iocell -pins {{ P_PAD PAD }}
+set_promoted_macro_pin -insts clamp* -pins {{ VDDIO VSSD VCCD VSSA VDDA }}
+assign_io_pins -pins {{ {" ".join(chiptop_io_nets)} }}
+''')
+    return True
+
+def add_fillers(x: HammerTool) -> bool:
+    x.add_fillers()  # call Hammer's add_fillers step (including decaps)
+    # point of optimization: decaps should be added before route_opt_design so route_opt_design is aware of added capacitance & leakage, but this involves splitting Hammer's add_fillers step in 2 (decaps before route_opt_design, fillers after).
+    return True
+
+def par_design_effort(x: HammerTool) -> bool:
+    x.append("""
+    set_db design_cong_effort high
+    set_db place_global_cong_effort high
+    set_db design_flow_effort extreme
+    """)
+    return True
+
+# should already be done in sky130/__init__.py # sky130_innovus_settings()
+# TODO(jimfang) is this still needed? remove if not;
+def set_die_snap_to_mfg_grid(x: HammerTool) -> bool:
+    x.append('''
+            set_db floorplan_snap_die_grid manufacturing
+            set_db floorplan_snap_core_grid manufacturing
+            set_db floorplan_snap_all_corners_to_grid true
+             ''')
+    return True
+
+def chiptop_dont_route(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    for net in CHIPTOP_DONT_TOUCH_NETS:
+      x.append(f"set_route_attributes -nets {net} -skip_routing true")
+    return True
+
+
+def force_bias_pins_nets(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    x.append('''
+connect_global_net VDDIO -netlist_override -power_domain HV -pin_base_name VPB -type pg_pin -verbose
+connect_global_net VDD -netlist_override -power_domain AO -pin_base_name VPB -type pg_pin -verbose
+connect_global_net VSS -netlist_override -power_domain HV -pin_base_name VNB -type pg_pin -verbose
+connect_global_net VSS -netlist_override -power_domain AO -pin_base_name VNB -type pg_pin -verbose
+''')
+    return True
+
+def efabless_ring_io(ht: HammerTool) -> bool:
+    if not use_io_cells(ht):
+        ht.logger.info("Skipping Sky130 IO-ring creation for block-level P&R")
+        return True
+
+    # Copied from Harrison's version in hammer to make some adjustments:
+    # - global connections removed - now handled by CPF
+    # - add fixing of IO fillers
+    # TODO(jimfang) test this hook when IO ring size changes
+    io_file = Path(ht.run_dir) / "sky130-io-plan.io"
+    plan = chiptop_io_plan(ht)
+    io_file.write_text(plan.render())
+    ht.logger.info(f"Generated IO placement from {plan.source}: {io_file}")
+    ht.append(f"read_io_file {{{io_file}}} -no_die_size_adjust")
+    p_nets = list(map(lambda s: s.name, ht.get_independent_power_nets()))
+    g_nets = list(map(lambda s: s.name, ht.get_independent_ground_nets()))
+    ht.logger.info("p_nets[0]: {}, g_nets[0]: {}".format(p_nets[0], g_nets[0]))
+    
+    # TODO: put only a few supply tie cells instead of replacing all 20um?
+    
+    # VCCHIB  ↔ VCCD
+    # VSWITCH ↔ VDDIO
+    # VSSIO   ↔ VSSA ↔ VSSD
+    
+    # add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side top -filler_orient r180
+    # add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side right -filler_orient r90
+    # add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side bottom -filler_orient r0
+    # add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side left -filler_orient r270
+
+    ht.append('''
+# IO fillers
+# set io_fillers {sky130_ef_io__com_bus_slice_20um sky130_ef_io__com_bus_slice_10um sky130_ef_io__com_bus_slice_5um sky130_ef_io__com_bus_slice_1um}
+
+set io_fillers {sky130_ef_io__connect_vcchib_vccd_and_vswitch_vddio_and_vssio_vssa_vssd_slice_20um sky130_ef_io__com_bus_slice_10um sky130_ef_io__com_bus_slice_5um sky130_ef_io__com_bus_slice_1um}
+
+add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side top -filler_orient r0
+add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side right -filler_orient r270
+add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side bottom -filler_orient r180
+add_io_fillers -prefix IO_FILLER -io_ring 1 -cells $io_fillers -side left -filler_orient r90
+
+# Fix placement
+set io_filler_insts [get_db insts IO_FILLER_*]
+set_db $io_filler_insts .place_status fixed
+''')
+    
+    ht.append("""
+# Reload CPF to assign domains to just-placed physical-only cells
+read_power_intent -cpf power_spec.cpf
+commit_power_intent
+""")
+    
+    # bias pins not respected for some reason
+    force_bias_pins_nets(ht)
+    
+    # Most top edge of die
+    #
+    # I/O cells
+    # ════════════════════════════════  horizontal I/O ring edge
+    #
+    #         5 µm offset
+    # ────────────────────────────────  first VDD/VSS track (13µm), horizontal
+    #         3 µm spacing
+    # ────────────────────────────────  second VSS/VDD track (13µm), horizontal
+    #
+    # Core
+    
+    ht.append(f'''
+# Core ring
+add_rings -follow io -layer met5 -nets {{ {p_nets[0]} {g_nets[0]} }} -offset 5 -width 13 -spacing 3
+route_special -connect pad_pin -nets {{ {p_nets[0]} {g_nets[0]} }} -detailed_log
+''')
+    
+    ht.append('''
+# Prevent buffering on TIE_LO_ESD and TIE_HI_ESD
+set_dont_touch [get_db [get_db pins -if {.name == *TIE*ESD}] .net]
+''')
+    return True
+
+# jim: deprecated 8/7 4:02 AM
+# def place_reset_level_shifter(x: HammerTool) -> bool:
+#     x.append(r'''
+# set tap [get_db insts IO_FILLER_RESET_TAP]
+# set ls  [get_db insts iocell_reset/levelShifter]
+
+# if {$tap eq "" || $ls eq ""} {
+#     error "Missing IO_FILLER_RESET_TAP or reset level shifter"
+# }
+
+# # Common UI bbox format:
+# #   {lower_left_x lower_left_y upper_right_x upper_right_y}
+# set tap_bbox [get_db $tap .bbox]
+# lassign $tap_bbox tap_llx tap_lly tap_urx tap_ury
+
+# # Traverse from the instance to its base cell and read:
+# #   {width height}
+# set ls_size  [get_db $ls .base_cell.size]
+# set ls_width [lindex $ls_size 0]
+
+# # Tune only these values.
+# # 1.260 and 3.455 reproduce the placement from the old DEF.
+# set x_offset 1.260
+# set y_offset 3.455
+
+# set tap_center_x [expr {
+#     ($tap_llx + $tap_urx) / 2.0
+# }]
+
+# set ls_x [expr {
+#     $tap_center_x - $ls_width / 2.0 + $x_offset
+# }]
+
+# set ls_y [expr {
+#     $tap_ury + $y_offset
+# }]
+
+# set_db $ls .orient r0
+# set_db $ls .location [list $ls_x $ls_y]
+# set_db $ls .place_status fixed
+
+# puts "Reset LS placed at [get_db $ls .location]"
+# puts "Reset LS bbox: [get_db $ls .bbox]"
+# ''')
+#     return True
+
+# TODO(jimfang) this placed the LS at 745.18 201.42 - might be on top of the 20µm slice filler
+def place_reset_level_shifter(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    x.append(r'''
+set tap [get_db insts IO_FILLER_RESET_TAP]
+set ls  [get_db insts iocell_reset/levelShifter]
+
+if {$tap eq ""} {
+    error "Missing IO_FILLER_RESET_TAP"
+}
+
+if {$ls eq ""} {
+    error "Missing reset level shifter"
+}
+
+# Force the level shifter to the desired orientation before
+# using its physical bbox to determine its width.
+set_db $ls .orient r0
+
+# Common UI bbox format:
+#   {{lower_left_x lower_left_y} {upper_right_x upper_right_y}}
+
+set tap_bbox [lindex [get_db $tap .bbox] 0]
+lassign $tap_bbox tap_llx tap_lly tap_urx tap_ury
+
+puts "Reset cell bbox:"
+puts "  ll = ($tap_llx, $tap_lly)"
+puts "  ur = ($tap_urx, $tap_ury)"
+
+# from sky130_fd_sc_hvl.lef
+set ls_width 8.160
+set ls_height 8.140
+
+puts "Reset LS master size: ${ls_width} x ${ls_height}"
+
+# Tune only these values.
+# 1.260 and 3.455 reproduce the placement from the old DEF.
+set x_offset 1.260
+set y_offset 3.455
+
+set tap_center_x [expr {
+    ($tap_llx + $tap_urx) / 2.0
+}]
+
+set ls_x [expr {
+    $tap_center_x - $ls_width / 2.0 + $x_offset
+}]
+
+set ls_y [expr {
+    $tap_ury + $y_offset
+}]
+
+set_db $ls .location [list $ls_x $ls_y]
+set_db $ls .place_status fixed
+
+puts "Reset LS placed at [get_db $ls .location]"
+puts "Reset LS bbox: [get_db $ls .bbox]"
+''')
+    return True
+
+# TODO(jimfang) last add_pg_vias failed to find legal location
+def route_reset_level_shifter_power(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    x.append(r'''
+set tap [get_db insts IO_FILLER_RESET_TAP]
+set ls  [get_db insts iocell_reset/levelShifter]
+
+if {$tap eq "" || $ls eq ""} {
+    error "Missing IO_FILLER_RESET_TAP or reset level shifter"
+}
+
+# ----------------------------------------------------------------------
+# This is a translated copy of the working stac-hv-routing.def geometry.
+#
+# Assumptions:
+#   - tap master is sky130_ef_io__com_bus_slice_20um
+#   - tap is on the bottom side with its expected orientation
+#   - level shifter orientation is R0
+#   - level-shifter power-pin geometry is unchanged
+# ----------------------------------------------------------------------
+
+# Common UI bbox format:
+#   {lower_left_x lower_left_y upper_right_x upper_right_y}
+set tap_bbox [lindex [get_db $tap .bbox] 0]
+lassign $tap_bbox tap_llx tap_lly tap_urx tap_ury
+
+puts "Reset cell bbox:"
+puts "  ll = ($tap_llx, $tap_lly)"
+puts "  ur = ($tap_urx, $tap_ury)"
+
+set ls_location [lindex [get_db $ls .location] 0]
+lassign $ls_location ls_x ls_y
+
+puts "Tap bbox:   $tap_bbox"
+puts "LS origin:  $ls_location"
+
+# Create one fixed rectangular special-net shape.
+proc add_fixed_pg_rect {net layer x0 y0 x1 y1} {
+    set shape [create_shape \
+        -net $net \
+        -layer $layer \
+        -rect [list $x0 $y0 $x1 $y1] \
+        -status fixed]
+
+    return $shape
+}
+
+# Add power vias inside a local rectangular area.
+proc add_pg_vias {net bottom_layer top_layer x y half_size} {
+    set area [list \
+        [expr {$x - $half_size}] \
+        [expr {$y - $half_size}] \
+        [expr {$x + $half_size}] \
+        [expr {$y + $half_size}]]
+
+    update_power_vias \
+        -add_vias 1 \
+        -nets [list $net] \
+        -bottom_layer $bottom_layer \
+        -top_layer $top_layer \
+        -area $area
+}
+
+# ======================================================================
+# VDDIO
+#
+# Working DEF:
+#   bus-side M4->M2 stack:
+#       tap_ll + (6.150, 177.890)
+#
+#   met2 trunk:
+#       x = LS origin - 1.030
+#
+#   LS-side M2->M1 via:
+#       LS origin + (-1.030, 4.070)
+#
+#   three met1 collector bars join the VDDIO pin shapes.
+# ======================================================================
+
+set vddio_x      [expr {$ls_x - 1.030}]
+set vddio_bus_y  [expr {$tap_lly + 177.890}]
+set vddio_top_y  [expr {$ls_y + 4.695}]
+
+# Vertical met2 trunk, width 0.370 um.
+add_fixed_pg_rect VDDIO met2 \
+    [expr {$vddio_x - 0.185}] \
+    [expr {$tap_lly + 175.565}] \
+    [expr {$vddio_x + 0.185}] \
+    $vddio_top_y
+
+# Three horizontal met1 collector bars from the working DEF.
+set collector_x0 [expr {$ls_x - 1.215}]
+set collector_x1 [expr {$ls_x + 0.265}]
+
+add_fixed_pg_rect VDDIO met1 \
+    $collector_x0 \
+    [expr {$ls_y + 3.445}] \
+    $collector_x1 \
+    [expr {$ls_y + 3.815}]
+
+add_fixed_pg_rect VDDIO met1 \
+    $collector_x0 \
+    [expr {$ls_y + 3.955}] \
+    $collector_x1 \
+    [expr {$ls_y + 4.185}]
+
+add_fixed_pg_rect VDDIO met1 \
+    $collector_x0 \
+    [expr {$ls_y + 4.325}] \
+    $collector_x1 \
+    [expr {$ls_y + 4.695}]
+
+# I/O bus side: met4 down to met2.
+add_pg_vias VDDIO met2 met4 \
+    $vddio_x $vddio_bus_y 0.60
+
+# Level-shifter side: met2 down to met1 collector.
+add_pg_vias VDDIO met1 met2 \
+    $vddio_x [expr {$ls_y + 4.070}] 0.35
+
+# ======================================================================
+# VSS
+#
+# One met2 trunk with four M1->M2 via landings:
+#   two near the bottom of the cell
+#   two near the top of the cell
+# ======================================================================
+
+set vss_x      [expr {$ls_x + 0.185}]
+set vss_bus_y  [expr {$tap_lly + 171.840}]
+set vss_top_y  [expr {$ls_y + 8.255}]
+
+# Vertical met2 trunk, width 0.370 um.
+add_fixed_pg_rect VSS met2 \
+    [expr {$vss_x - 0.185}] \
+    [expr {$tap_lly + 169.515}] \
+    [expr {$vss_x + 0.185}] \
+    $vss_top_y
+
+# I/O bus side: met4 down to met2.
+add_pg_vias VSS met2 met4 \
+    $vss_x $vss_bus_y 0.60
+
+# Four LS-side M1->M2 via locations from the old DEF.
+foreach y_offset {-0.015 0.440 7.700 8.155} {
+    add_pg_vias VSS met1 met2 \
+        $vss_x [expr {$ls_y + $y_offset}] 0.25
+}
+
+# ======================================================================
+# VDD
+#
+# Independent right-side met2 trunk to LVPWR.
+# ======================================================================
+
+set vdd_x      [expr {$ls_x + 7.590}]
+set vdd_bus_y  [expr {$tap_lly + 188.790}]
+set vdd_top_y  [expr {$ls_y + 3.305}]
+
+# Vertical met2 trunk, width 0.280 um.
+add_fixed_pg_rect VDD met2 \
+    [expr {$vdd_x - 0.140}] \
+    [expr {$tap_lly + 186.465}] \
+    [expr {$vdd_x + 0.140}] \
+    $vdd_top_y
+
+# I/O bus side: met4 down to met2.
+add_pg_vias VDD met2 met4 \
+    $vdd_x $vdd_bus_y 0.60
+
+# LS-side M2->M1 via to LVPWR.
+add_pg_vias VDD met1 met2 \
+    $vdd_x [expr {$ls_y + 3.165}] 0.30
+
+puts "Completed translated LS power-routing template"
+''')
+    return True
+
+
+
+# TODO(jimfang) this might be too low and run into the vss/vdd power ring
+def place_por(ht: HammerTool) -> bool:
+    """
+    Place the logical simple_por instance at the lower-right corner of the
+    core, reproducing the placement and halos from the DEF based routing, but with relative coordinates.
+
+    Existing DEF relationship:
+        por_x = core_urx - 56.580 um
+        por_y = core_lly -  6.120 um
+        orientation = FS in DEF = mx in Stylus Common UI
+    """
+    
+    if not use_io_cells(ht):
+        return True
+
+    ht.append(f"set sky130_por_right_inset {POR_RIGHT_INSET}")
+    ht.append(r"""
+########################################################################
+# Place simple_por at the lower-right corner of the core
+########################################################################
+
+# Do not include the top-level module name here.
+#
+# Examples:
+#   Top-level RTL instance:             por
+#   Instance inside system hierarchy:  system/por
+set por_inst "por"
+
+# Placement relationship recovered from ofo-hv-routing.def.
+set por_right_anchor $sky130_por_right_inset
+set por_below_core    6.120
+
+########################################################################
+# Confirm the instance exists
+########################################################################
+
+set por_objs [get_db insts $por_inst]
+
+if {[llength $por_objs] != 1} {
+    error [format \
+        "Expected exactly one PoR instance named '%s'; found %d: %s" \
+        $por_inst \
+        [llength $por_objs] \
+        $por_objs]
+}
+
+set por_obj [lindex $por_objs 0]
+
+########################################################################
+# Obtain the current core boundary
+########################################################################
+
+set core_urx [get_db current_design .core_bbox.ur.x]
+set core_lly [get_db current_design .core_bbox.ll.y]
+
+if {$core_urx eq "" || $core_lly eq ""} {
+    error "The core bounding box has not been created before place_por"
+}
+
+########################################################################
+# Calculate placement
+########################################################################
+
+set por_x [expr {$core_urx - $por_right_anchor}]
+set por_y [expr {$core_lly - $por_below_core}]
+
+puts [format \
+    "place_por: core_urx=%.3f core_lly=%.3f" \
+    $core_urx \
+    $core_lly]
+
+puts [format \
+    "place_por: placing %s at {%.3f %.3f}, orient=mx, status=fixed" \
+    $por_inst \
+    $por_x \
+    $por_y]
+
+########################################################################
+# Place the macro
+#
+# DEF orientation FS corresponds to Common UI orientation mx:
+# reflection across the X axis.
+########################################################################
+
+place_inst \
+    $por_inst \
+    [list $por_x $por_y] \
+    mx \
+    -fixed
+
+########################################################################
+# Reproduce the asymmetric placement halo from the DEF
+#
+# halo_deltas order:
+#     left bottom right top
+#
+# Old DEF:
+#     HALO 10120 0 0 11350
+########################################################################
+
+create_place_halo \
+    -insts $por_inst \
+    -halo_deltas {10.120 0.000 0.000 11.350}
+    
+
+########################################################################
+# Reproduce the routing halo from the DEF
+#
+# This is not the separate Hammer met1 obstruction.
+########################################################################
+
+create_route_halo \
+    -inst $por_inst \
+    -bottom_layer li1 \
+    -top_layer met3 \
+    -space 2.000
+
+########################################################################
+# Report result
+########################################################################
+
+set por_obj [lindex [get_db insts $por_inst] 0]
+
+puts [format \
+    "place_por: final bbox=%s place_status=%s" \
+    [get_db $por_obj .bbox] \
+    [get_db $por_obj .place_status]]
+
+########################################################################
+# Basic placement assertions
+########################################################################
+
+if {[get_db $por_obj .place_status] ne "fixed"} {
+    error [format \
+        "PoR instance '%s' was not fixed after place_inst" \
+        $por_inst]
+}
+""")
+
+    return True
+
+
+def route_por_power(x: HammerTool) -> bool:
+    if use_io_cells(x):
+        x.append(SIMPLE_POR_POWER)
+    return True
+
+
+def _has_cached_sram_placement(x: HammerTool) -> bool:
+    """
+    Warm-path detector. Returns True if the user has passed in a Hammer
+    placement_constraints yaml (via HAMMER_EXTRA_ARGS -p ...) that already
+    contains hardmacro entries for SRAM instances.
+    """
+    consts = x.get_setting("vlsi.inputs.placement_constraints") or []
+    for c in consts:
+        path = c.get("path", "") if isinstance(c, dict) else getattr(c, "path", "") or ""
+        ctype = c.get("type", "") if isinstance(c, dict) else getattr(c, "type", "")
+        ctype_str = str(ctype).lower()
+        if "hardmacro" in ctype_str:
+            return True
+    return False
+
+SRAM_PLACE_HALO = Decimal("8.28")
+
+
+def sram_macro_channel_plan(x: HammerTool):
+    """Reserve an M2 VSS/VDD pair at any grid phase between SRAM halos."""
+    if (x.get_setting("par.power_straps_mode") != "generate" or
+            x.get_setting("par.generate_power_straps_method") != "by_tracks"):
+        raise ValueError("SRAM PG channel sizing requires the configured by_tracks power grid")
+    ns = "par.generate_power_straps_options.by_tracks"
+    if "met2" not in x.get_setting(ns + ".strap_layers"):
+        raise ValueError("SRAM PG channel sizing requires met2 power straps")
+    metal = x.get_stackup().get_metal("met2")
+    if metal.direction != "vertical":
+        raise ValueError("Sky130 SRAM channel sizing expects vertical met2 straps")
+    powers = x.get_independent_power_nets()
+    selected = x.get_setting(ns + ".power_nets") or [s.name for s in powers]
+    grounds = x.get_independent_ground_nets()
+    if len(grounds) != 1:
+        raise ValueError("SRAM PG channel sizing requires one generated ground net")
+    weights = {s.name: s.weight for s in powers}
+    if not selected or any(name not in weights or weights[name] <= 0 for name in selected):
+        raise ValueError("SRAM PG channel sizing needs valid generated power-net weights")
+    base_tracks = x._get_by_tracks_track_pitch("met2")
+    group_tracks = base_tracks * sum(weights[name] for name in selected)
+    geometry = {}
+
+    def capture(layer, bottom, blockage, pitch, width, spacing, offset, bbox, nets, pins, antenna):
+        geometry.update(pitch=pitch, width=width, spacing=spacing, offset=offset, blockage=blockage)
+        return []
+
+    # Use Hammer's actual width/pitch calculation without emitting routes,
+    # advancing the tool's power-layer state, or writing macro-PG reports.
+    sink = SimpleNamespace(get_stackup=x.get_stackup, logger=x.logger,
+                           _get_power_straps_for_hardmacros=lambda *args: None,
+                           specify_power_straps=capture)
+    setting = lambda key: x._get_by_tracks_metal_setting(key, "met2")
+    width_tracks = int(setting("track_width"))
+    HammerPlaceAndRouteTool.specify_power_straps_by_tracks(
+        sink, "met2", x.get_setting("technology.core.std_cell_rail_layer"),
+        Decimal(str(setting("blockage_spacing"))), group_tracks, width_tracks,
+        int(setting("track_spacing")), int(setting("track_start")),
+        Decimal(str(setting("track_offset"))), None, [grounds[0].name, selected[0]], False,
+        2 * width_tracks == base_tracks, setting("antenna_trim_shape"), setting("pattern"))
+    site = Decimal(str(x.technology.get_placement_site().x))
+    # Allow halo/site snapping and row-rail clipping at both channel edges.
+    # Two site columns per edge exceed the observed ~0.65 um end trimming.
+    end_guard = 2 * site
+    pair_span = 2 * geometry["width"] + geometry["spacing"]
+    keepout = max(SRAM_PLACE_HALO, geometry["blockage"])
+    required = 2 * keepout + geometry["pitch"] + pair_span + 2 * end_guard
+    minimum_x = max(Decimal("41.40"), (required / site).to_integral_value(rounding=ROUND_CEILING) * site)
+    return {**{key: str(value) for key, value in geometry.items()},
+            "pair_span": str(pair_span), "end_guard": str(end_guard),
+            "halo": str(SRAM_PLACE_HALO), "minimum_x": str(minimum_x), "minimum_y": "41.40"}
+
+
+SRAM_CHANNEL_CHECK = r'''
+# Reject stale/narrow SRAM channels before placing standard cells or PG rails.
+# Fully halo-covered gaps contain no standard-cell corridor and are allowed.
+proc sky130_check_sram_channels {sram_insts minimum_x halo} {
+    set boxes {}
+    foreach inst $sram_insts {
+        lappend boxes [list [get_db $inst .name] \
+            [get_db $inst .bbox.ll.x] [get_db $inst .bbox.ll.y] \
+            [get_db $inst .bbox.ur.x] [get_db $inst .bbox.ur.y]]
+    }
+    set bad {}
+    set tolerance 0.001
+    for {set i 0} {$i < [llength $boxes]} {incr i} {
+        lassign [lindex $boxes $i] an ax0 ay0 ax1 ay1
+        for {set j [expr {$i + 1}]} {$j < [llength $boxes]} {incr j} {
+            lassign [lindex $boxes $j] bn bx0 by0 bx1 by1
+            set overlap [expr {min($ay1,$by1) - max($ay0,$by0)}]
+            set gap [expr {max($bx0-$ax1, $ax0-$bx1)}]
+            if {$overlap > $tolerance && $gap > 2*$halo+$tolerance && $gap < $minimum_x-$tolerance} {
+                lappend bad [list $an $bn $gap]
+            }
+        }
+    }
+    if {[llength $bad]} {
+        foreach pair [lrange $bad 0 9] {
+            lassign $pair a b gap
+            puts "SRAM PG channel too narrow: $a <-> $b: gap=$gap um, required=$minimum_x um"
+        }
+        error "Found [llength $bad] narrow SRAM PG channels. Check the macro spacing or rerun without cached SRAM placement."
+    }
+    puts "SRAM PG channel spacing checked for [llength $boxes] macros (minimum x gap $minimum_x um)"
+}
+'''
+
+
+def place_sram_macros(x: HammerTool) -> bool:
+    """
+    Place SRAM22 macros with Innovus concurrent macro placement.
+
+    After placement, reproduce the relevant SRAM protection generated by
+    Hammer's normal hardmacro floorplan script:
+
+      * route halo around each SRAM
+      * placement halo around each SRAM
+      * temporary MET1 PG blockage through power strap generation
+
+    We intentionally retain the 8.28 um placement halo used by this flow,
+    rather than Hammer's default/generated 2.2 um halo, because the larger
+    halo reserves the SRAM pin-escape corridor.
+
+    SRAM22 macros:
+      route halo: met1 -> met2
+      PG blockage: met1
+    """
+
+    channel = sram_macro_channel_plan(x)
+    Path(x.run_dir, "sram-pg-channel-plan.json").write_text(json.dumps(channel, indent=2) + "\n")
+    sram_keepout_tcl = SRAM_CHANNEL_CHECK + (
+        f'set sky130_sram_channel_min_x {channel["minimum_x"]}\n'
+        f'set sky130_sram_channel_halo {channel["halo"]}\n'
+        f'puts "SRAM PG channel: M2 width={channel["width"]}, spacing={channel["spacing"]}, '
+        f'pair span={channel["pair_span"]}, same-net period={channel["pitch"]}; '
+        f'minimum macro gap={channel["minimum_x"]} x {channel["minimum_y"]} um"\n'
+    ) + r'''
+        ##############################################################
+        # SRAM physical protection
+        ##############################################################
+
+        proc apply_sram_keepouts {sram_inst} {
+            global sky130_sram_channel_halo
+            set sram_name [get_db $sram_inst .name]
+
+            # ----------------------------------------------------------
+            # Match the route-halo behavior emitted by Hammer's normal
+            # hardmacro floorplan script.
+            #
+            # SRAM22 macros:
+            #
+            #   create_route_halo
+            #       bottom = met1
+            #       top    = met2
+            #
+            #   PG blockage:
+            #       met1
+            #
+            # ----------------------------------------------------------
+
+            set route_halo_top_layer met2
+            set pg_blockage_layers {met1}
+
+            puts "place_sram_macros: protecting $sram_name"
+            puts "  route halo:       met1 -> $route_halo_top_layer"
+            puts "  route halo space: 2.0"
+            puts "  place halo:       $sky130_sram_channel_halo"
+            puts "  PG block layers:  $pg_blockage_layers"
+
+            # ----------------------------------------------------------
+            # Routing halo.
+            #
+            # Match Hammer's generated hardmacro handling.
+            # ----------------------------------------------------------
+
+            create_route_halo \
+                -bottom_layer met1 \
+                -space 2.0 \
+                -top_layer $route_halo_top_layer \
+                -inst $sram_name
+
+            # ----------------------------------------------------------
+            # Placement halo.
+            #
+            # Keep the larger 8.28 um corridor used by our SRAM pin
+            # escape strategy rather than Hammer's default 2.2 um.
+            # ----------------------------------------------------------
+
+            create_place_halo \
+                -insts $sram_name \
+                -halo_deltas [lrepeat 4 $sky130_sram_channel_halo] \
+                -snap_to_site
+
+            # ----------------------------------------------------------
+            # Keep the MET1 rails out of SRAM pin escape corridors.
+            # After power_straps, restrict this blockage to the macro
+            # outline so regular supply connections can reach the pins.
+            # ----------------------------------------------------------
+
+            set pg_blockage_shape \
+                [get_db $sram_inst .place_halo_polygon]
+
+            if {$pg_blockage_shape eq ""} {
+                error "place_sram_macros: no place_halo_polygon for $sram_name"
+            }
+
+            create_route_blockage \
+                -name sky130_sram_met1_pg_[incr ::sky130_sram_pg_index] \
+                -pg_nets \
+                -layers $pg_blockage_layers \
+                -polygon $pg_blockage_shape
+        }
+    '''
+
+    # Manual and cached hardmacro placements both skip concurrent placement.
+    if _has_cached_sram_placement(x):
+        x.append(
+            sram_keepout_tcl
+            + r'''
+            puts "place_sram_macros: warm path -- SRAM placement supplied via vlsi.inputs.placement_constraints, skipping macro placement entirely"
+
+            set sram_insts \
+                [get_db insts -if {.base_cell.name == *sram22*}]
+
+            if {[llength $sram_insts] == 0} {
+                error "place_sram_macros: no SRAM22 instances found"
+            }
+
+            foreach sram_inst $sram_insts {
+                apply_sram_keepouts $sram_inst
+            }
+            sky130_check_sram_channels $sram_insts $sky130_sram_channel_min_x $sky130_sram_channel_halo
+
+            # Preserve the supplied locations during standard-cell placement.
+            set_db $sram_insts .place_status fixed
+
+            puts "place_sram_macros: warm path protected [llength $sram_insts] SRAMs"
+        '''
+        )
+
+        return True
+
+    # ----------------------------------------------------------------------
+    # Cold/checkpoint path.
+    #
+    # Solve macro placement, apply the same SRAM physical protection, then
+    # export the solved coordinates as Hammer placement_constraints YAML.
+    #
+    # Later:
+    #
+    #   make par HAMMER_EXTRA_ARGS="-p <cache_path>"
+    #
+    # selects the warm path above.
+    # ----------------------------------------------------------------------
+
+    cache_path = f"{x.run_dir}/sram_macro_placement.yml"
+    top_module = x.top_module
+    # | SRAM |<--- 8.28 halo --->|<--- FREE --->|<--- 8.28 halo --->| SRAM |
+    #         \_____________________________________________________/
+    #                     -min_space_to_macro
+    # Reserve one complete VSS/VDD pair plus a grid period in the free
+    # channel, so neither supply can miss the row rails due to grid phase.
+
+    x.append(
+        sram_keepout_tcl
+        + f'''
+        ##############################################################
+        # Concurrent SRAM macro placement
+        ##############################################################
+
+        set_macro_place_constraint \
+            -max_io_pin_group_keep_out 20 \
+            -align_parallel_run_length_ratio 0.4 \
+            -align_range_ratio 1.0 \
+            -min_space_to_core 41.40 \
+            -forbidden_space_to_core 20.70 \
+            -min_space_to_macro {{{channel["minimum_x"]} {channel["minimum_y"]}}} \
+            -forbidden_space_to_macro 20.70 \
+            -honor_strict_spacing_constraint true \
+            -parallel_run_length 0.0 \
+            -flip_macro_focus narrow_channel
+
+        # create_pg_model_for_macro_place -file golden_pg_model.tcl
+        # source golden_pg_model.tcl
+        set_macro_place_constraint -pg_resource_model "met3 0.00076274 met4 0.00028909 met5 0.0075615 "
+
+        puts "place_sram_macros: place_design -concurrent_macros"
+        place_design -concurrent_macros
+
+        puts "place_sram_macros: place_macro_detail"
+        place_macro_detail
+
+        ##############################################################
+        # Find and protect SRAMs
+        ##############################################################
+
+        set sram_insts \
+            [get_db insts -if {{.base_cell.name == *sram22*}}]
+
+        if {{[llength $sram_insts] == 0}} {{
+            error "place_sram_macros: no SRAM22 instances found after macro placement"
+        }}
+
+        foreach sram_inst $sram_insts {{
+            apply_sram_keepouts $sram_inst
+        }}
+        sky130_check_sram_channels $sram_insts $sky130_sram_channel_min_x $sky130_sram_channel_halo
+
+        # Fix only SRAM positions. Standard cells remain under Innovus
+        # placement control.
+        set_db $sram_insts .place_status fixed
+
+        puts "place_sram_macros: protected and fixed [llength $sram_insts] SRAMs"
+
+        ##############################################################
+        # Debug/checkpoint DEF
+        ##############################################################
+
+        write_def_by_section \
+            -comp_placement \
+            -no_nets \
+            temp_placement.def
+
+        check_floorplan \
+            -out_file post_macro_place_fp_check.rpt
+
+        ##############################################################
+        # Export solved SRAM placement as Hammer constraints
+        ##############################################################
+
+        set _sram_cache_path "{cache_path}"
+        set _sram_top_module "{top_module}"
+
+        if {{[catch {{
+            set _fh [open $_sram_cache_path w]
+
+            puts $_fh "# Auto-generated by place_sram_macros hook -- solved SRAM placement."
+            puts $_fh "# Pass via HAMMER_EXTRA_ARGS=\\"-p $_sram_cache_path\\" to skip concurrent macro placement on later runs."
+            puts $_fh "vlsi.inputs.placement_constraints_meta: append"
+            puts $_fh "vlsi.inputs.placement_constraints:"
+
+            foreach _inst $sram_insts {{
+                set _name   [get_db $_inst .name]
+                set _loc    [get_db $_inst .location]
+                set _orient [string tolower [get_db $_inst .orient]]
+
+                set _xy [lindex $_loc 0]
+                set _x  [lindex $_xy 0]
+                set _y  [lindex $_xy 1]
+
+                puts $_fh "  - path: \\"$_sram_top_module/$_name\\""
+                puts $_fh "    type: hardmacro"
+                puts $_fh "    x: $_x"
+                puts $_fh "    y: $_y"
+                puts $_fh "    orientation: $_orient"
+            }}
+
+            close $_fh
+
+            puts "place_sram_macros: wrote SRAM placement cache to $_sram_cache_path"
+
+        }} _err]}} {{
+            puts "place_sram_macros: WARNING failed to write SRAM placement cache: $_err"
+        }}
+    '''
+    )
+
+    return True
+
+# TODO(jimfang): old, remove, old as of Aug 14, 9:12
+# def block_sram_escape_corridors_from_pg(x: HammerTool) -> bool:
+#     # creates an M2-only, PG-only blockage in the external halo on only the sides containing SRAM signal pins.
+#     # Only use when lowest routing layer is Met2. Do not use when lowest routing layer is Met1
+
+#     x.append(r'''
+#         ##############################################################
+#         # Reserve SRAM M2 escape corridors from PG routing.
+#         #
+#         # - Blocks PG nets only.
+#         # - Blocks met2 only.
+#         # - Excludes the SRAM bbox.
+#         # - Covers only halo sides containing signal pins.
+#         ##############################################################
+
+#         set pin_margin [expr {2.0 * [get_db [get_db layers met2] .width]}]
+#         set block_index 0
+
+#         foreach inst [get_db insts -if {
+#     .base_cell.name == *sram22*
+# }] {
+#     # SRAM bbox.
+#     set ix1 [get_db $inst .bbox.ll.x]
+#     set iy1 [get_db $inst .bbox.ll.y]
+#     set ix2 [get_db $inst .bbox.ur.x]
+#     set iy2 [get_db $inst .bbox.ur.y]
+
+#     # Placement halo bbox.
+#     set hx1 [get_db $inst .place_halo_bbox.ll.x]
+#     set hy1 [get_db $inst .place_halo_bbox.ll.y]
+#     set hx2 [get_db $inst .place_halo_bbox.ur.x]
+#     set hy2 [get_db $inst .place_halo_bbox.ur.y]
+
+#     array set edge_used {
+#         left   0
+#         right  0
+#         bottom 0
+#         top    0
+#     }
+
+#     array set span_lo {
+#         left   1.0e30
+#         right  1.0e30
+#         bottom 1.0e30
+#         top    1.0e30
+#     }
+
+#     array set span_hi {
+#         left   -1.0e30
+#         right  -1.0e30
+#         bottom -1.0e30
+#         top    -1.0e30
+#     }
+
+#     # Determine which placed SRAM edges contain signal pins.
+#     foreach pin [get_db $inst .pins] {
+#         set net [get_db $pin .net]
+
+#         if {$net eq ""} {
+#             continue
+#         }
+
+#         if {[get_db $net .is_power] || [get_db $net .is_ground]} {
+#             continue
+#         }
+
+#         # Query point components directly.
+#         set px [get_db $pin .location.x]
+#         set py [get_db $pin .location.y]
+
+#         # A logical pin may not have a usable physical location.
+#         if {![string is double -strict $px] ||
+#             ![string is double -strict $py]} {
+#             puts "WARNING: skipping pin [get_db $pin .name]: location=<$px,$py>"
+#             continue
+#         }
+
+#         set edge left
+#         set distance [expr {abs($px - $ix1)}]
+
+#         set d [expr {abs($px - $ix2)}]
+#         if {$d < $distance} {
+#             set edge right
+#             set distance $d
+#         }
+
+#         set d [expr {abs($py - $iy1)}]
+#         if {$d < $distance} {
+#             set edge bottom
+#             set distance $d
+#         }
+
+#         set d [expr {abs($py - $iy2)}]
+#         if {$d < $distance} {
+#             set edge top
+#             set distance $d
+#         }
+
+#         if {$edge eq "left" || $edge eq "right"} {
+#             set position $py
+#         } else {
+#             set position $px
+#         }
+
+#         set edge_used($edge) 1
+
+#         if {$position < $span_lo($edge)} {
+#             set span_lo($edge) $position
+#         }
+
+#         if {$position > $span_hi($edge)} {
+#             set span_hi($edge) $position
+#         }
+#     }
+
+#     set rects {}
+
+#     if {$edge_used(left)} {
+#         set y1 [expr {max($hy1, $span_lo(left) - $pin_margin)}]
+#         set y2 [expr {min($hy2, $span_hi(left) + $pin_margin)}]
+#         lappend rects [list $hx1 $y1 $ix1 $y2]
+#     }
+
+#     if {$edge_used(right)} {
+#         set y1 [expr {max($hy1, $span_lo(right) - $pin_margin)}]
+#         set y2 [expr {min($hy2, $span_hi(right) + $pin_margin)}]
+#         lappend rects [list $ix2 $y1 $hx2 $y2]
+#     }
+
+#     if {$edge_used(bottom)} {
+#         set x1 [expr {max($hx1, $span_lo(bottom) - $pin_margin)}]
+#         set x2 [expr {min($hx2, $span_hi(bottom) + $pin_margin)}]
+#         lappend rects [list $x1 $hy1 $x2 $iy1]
+#     }
+
+#     if {$edge_used(top)} {
+#         set x1 [expr {max($hx1, $span_lo(top) - $pin_margin)}]
+#         set x2 [expr {min($hx2, $span_hi(top) + $pin_margin)}]
+#         lappend rects [list $x1 $iy2 $x2 $hy2]
+#     }
+
+#     if {[llength $rects] > 0} {
+#         create_route_blockage \
+#             -name sram_m2_pg_escape_$block_index \
+#             -pg_nets \
+#             -layers {met2} \
+#             -rects $rects
+
+#         incr block_index
+#     }
+# }
+
+#         puts "block_sram_escape_corridors_from_pg: created $block_index blockage(s)"
+
+#         ##############################################################
+#     ''')
+
+#     return True
+
+
+def block_sram_escape_corridors_from_pg(x: HammerTool) -> bool:
+    x.append(r'''
+##############################################################
+# Reserve the full SRAM placement halo from low-layer PG.
+#
+# - PG nets only: signal routing remains allowed.
+# - Blocks met1 and met2.
+# - Covers the entire placement halo around each SRAM.
+# - Excludes the SRAM bbox itself.
+# - met3 and above are unaffected.
+##############################################################
+
+set block_index 0
+
+foreach inst [get_db insts -if {
+    .base_cell.name == *sram22*
+}] {
+    set inst_name [get_db $inst .name]
+
+    # SRAM bbox.
+    set ix1 [get_db $inst .bbox.ll.x]
+    set iy1 [get_db $inst .bbox.ll.y]
+    set ix2 [get_db $inst .bbox.ur.x]
+    set iy2 [get_db $inst .bbox.ur.y]
+
+    # Existing placement halo bbox.
+    set hx1 [get_db $inst .place_halo_bbox.ll.x]
+    set hy1 [get_db $inst .place_halo_bbox.ll.y]
+    set hx2 [get_db $inst .place_halo_bbox.ur.x]
+    set hy2 [get_db $inst .place_halo_bbox.ur.y]
+
+    if {$hx1 eq "" || $hy1 eq "" || $hx2 eq "" || $hy2 eq ""} {
+        error "SRAM '$inst_name' does not have a placement halo"
+    }
+
+    ##############################################################
+    # Build the halo as four rectangles.
+    #
+    # Left/right cover the complete halo height.
+    # Bottom/top fill only the width directly below/above the SRAM.
+    #
+    # This avoids covering the SRAM bbox itself.
+    ##############################################################
+
+    set rects [list \
+        [list $hx1 $hy1 $ix1 $hy2] \
+        [list $ix2 $hy1 $hx2 $hy2] \
+        [list $ix1 $hy1 $ix2 $iy1] \
+        [list $ix1 $iy2 $ix2 $hy2] \
+    ]
+
+    create_route_blockage \
+        -name sram_lowmetal_pg_halo_$block_index \
+        -pg_nets \
+        -layers {met1 met2} \
+        -rects $rects
+
+    puts "SRAM low-metal PG blockage:"
+    puts "  instance: $inst_name"
+    puts "  SRAM bbox: {$ix1 $iy1 $ix2 $iy2}"
+    puts "  halo bbox: {$hx1 $hy1 $hx2 $hy2}"
+    puts "  layers: {met1 met2}"
+    puts "  rectangles: $rects"
+
+    incr block_index
+}
+
+puts "block_sram_escape_corridors_from_pg: created $block_index blockage(s)"
+##############################################################
+''')
+
+    return True
+
+def route_sram_pin_escapes(x: HammerTool) -> bool:
+    # m1 doglegs from sram met1 pins
+    x.append(r'''
+        ##############################################################
+        # SRAM22 met1 -> met2 pin escapes
+        ##############################################################
+
+        proc snap_to_track {value start step} {
+            return [expr {
+                $start + round(($value - $start) / $step) * $step
+            }]
+        }
+
+        set met1_layer [get_db layers met1]
+        set met2_layer [get_db layers met2]
+
+        set met1_width [get_db $met1_layer .width]
+        set met2_width [get_db $met2_layer .width]
+
+        # Find the DEF track pattern containing met2.
+        foreach track [get_db current_design .track_patterns] {
+            if {[lsearch -exact [get_db $track .layers.name] met2] >= 0} {
+                set met2_track $track
+                break
+            }
+        }
+
+        set met2_track_direction [get_db $met2_track .direction]
+        set met2_track_start     [get_db $met2_track .start]
+        set met2_track_step      [get_db $met2_track .step]
+
+        # Get the met1-to-met2 generated-via rule and create/lookup a 1x1 via.
+        set via12_rule [lindex [get_db via_def_rules -if {
+            .bottom_layer.name == met1 &&
+            .top_layer.name == met2
+        }] 0]
+
+        set via12 [create_via_definition \
+            -via_rule $via12_rule \
+            -row_column {1 1}]
+
+        # Six staggered via depths fit comfortably inside the 8.28 um halo.
+        set num_lanes      6
+        set first_depth    [expr {2.0 * $met2_track_step}]
+        set lane_pitch     [expr {2.0 * $met2_track_step}]
+        set landing_length $met2_track_step
+
+        set escape_count 0
+
+        foreach inst [get_db insts -if {
+            .base_cell.name == *sram22*
+        }] {
+            set inst_bbox [lindex [get_db $inst .bbox] 0]
+            lassign $inst_bbox llx lly urx ury
+
+            unset -nocomplain edge_pins
+            array set edge_pins {
+                left   {}
+                right  {}
+                bottom {}
+                top    {}
+            }
+
+            # Collect and sort signal pins on each macro edge.
+            foreach pin [get_db $inst .pins] {
+                set pin_name [string tolower \
+                    [get_db $pin .base_pin.name]]
+
+                if {[regexp {
+                    ^(vdd|vss|vpwr|vgnd|vpb|vnb|vccd|vssd|vdda|vssa)
+                } $pin_name]} {
+                    continue
+                }
+
+                set net [get_db $pin .net]
+                if {$net eq ""} {
+                    continue
+                }
+
+                set met1_shapes [get_db \
+                    $pin .base_pin.physical_pins.layer_shapes \
+                    -if {.layer.name == met1}]
+
+                set local_rect [lindex \
+                    [get_db $met1_shapes .shapes.rect] 0]
+
+                set pin_rect [get_transform_shapes -inst $inst -local_pt $local_rect]
+
+                lassign $pin_rect px1 py1 px2 py2
+
+                set px [expr {($px1 + $px2) / 2.0}]
+                set py [expr {($py1 + $py2) / 2.0}]
+
+                set edge left
+                set nearest [expr {abs($px - $llx)}]
+
+                set distance [expr {abs($px - $urx)}]
+                if {$distance < $nearest} {
+                    set edge right
+                    set nearest $distance
+                }
+
+                set distance [expr {abs($py - $lly)}]
+                if {$distance < $nearest} {
+                    set edge bottom
+                    set nearest $distance
+                }
+
+                set distance [expr {abs($py - $ury)}]
+                if {$distance < $nearest} {
+                    set edge top
+                }
+
+                if {$edge eq "left" || $edge eq "right"} {
+                    set along_edge $py
+                } else {
+                    set along_edge $px
+                }
+
+                lappend edge_pins($edge) [list \
+                    $along_edge \
+                    [get_db $net .name] \
+                    $px \
+                    $py]
+            }
+
+            foreach edge {left right bottom top} {
+                set pin_index 0
+
+                foreach pin_info \
+                    [lsort -real -index 0 $edge_pins($edge)] {
+
+                    lassign $pin_info along_edge net_name px py
+
+                    set lane [expr {$pin_index % $num_lanes}]
+                    set depth [expr {
+                        $first_depth + $lane * $lane_pitch
+                    }]
+
+                    # Place the via at a staggered distance normal to
+                    # the SRAM edge. This keeps the M1 escape straight
+                    # and prevents M1 doglegs from crossing each other.
+                    switch -- $edge {
+                        left {
+                            set vx [expr {$llx - $depth}]
+                            set vy $py
+
+                            # DEF TRACKS X means vertical met2 tracks.
+                            if {$met2_track_direction eq "x"} {
+                                set vx [snap_to_track \
+                                    $vx \
+                                    $met2_track_start \
+                                    $met2_track_step]
+                            }
+                        }
+
+                        right {
+                            set vx [expr {$urx + $depth}]
+                            set vy $py
+
+                            if {$met2_track_direction eq "x"} {
+                                set vx [snap_to_track \
+                                    $vx \
+                                    $met2_track_start \
+                                    $met2_track_step]
+                            }
+                        }
+
+                        bottom {
+                            set vx $px
+                            set vy [expr {$lly - $depth}]
+
+                            # DEF TRACKS Y means horizontal met2 tracks.
+                            if {$met2_track_direction eq "y"} {
+                                set vy [snap_to_track \
+                                    $vy \
+                                    $met2_track_start \
+                                    $met2_track_step]
+                            }
+                        }
+
+                        top {
+                            set vx $px
+                            set vy [expr {$ury + $depth}]
+
+                            if {$met2_track_direction eq "y"} {
+                                set vy [snap_to_track \
+                                    $vy \
+                                    $met2_track_start \
+                                    $met2_track_step]
+                            }
+                        }
+                    }
+
+                    # Fixed M1 escape from the SRAM pin to the via site.
+                    create_shape \
+                        -net $net_name \
+                        -layer met1 \
+                        -path_segment [list $px $py $vx $vy] \
+                        -width $met1_width \
+                        -status fixed
+
+                    # Fixed M1-to-M2 via.
+                    create_via \
+                        -net $net_name \
+                        -via_def $via12 \
+                        -location [list $vx $vy] \
+                        -status fixed
+
+                    set half_landing \
+                        [expr {$landing_length / 2.0}]
+
+                    if {$met2_track_direction eq "x"} {
+                        # Vertical met2 tracks.
+                        set tx [snap_to_track \
+                            $vx \
+                            $met2_track_start \
+                            $met2_track_step]
+
+                        # Short M2 jog when the via is not already on-track.
+                        if {[expr {abs($tx - $vx)}] > 1.0e-6} {
+                            create_shape \
+                                -net $net_name \
+                                -layer met2 \
+                                -path_segment [list \
+                                    $vx $vy $tx $vy] \
+                                -width $met2_width \
+                                -status fixed
+                        }
+
+                        create_shape \
+                            -net $net_name \
+                            -layer met2 \
+                            -path_segment [list \
+                                $tx [expr {$vy - $half_landing}] \
+                                $tx [expr {$vy + $half_landing}]] \
+                            -width $met2_width \
+                            -status fixed
+                    } else {
+                        # Horizontal met2 tracks.
+                        set ty [snap_to_track \
+                            $vy \
+                            $met2_track_start \
+                            $met2_track_step]
+
+                        if {[expr {abs($ty - $vy)}] > 1.0e-6} {
+                            create_shape \
+                                -net $net_name \
+                                -layer met2 \
+                                -path_segment [list \
+                                    $vx $vy $vx $ty] \
+                                -width $met2_width \
+                                -status fixed
+                        }
+
+                        create_shape \
+                            -net $net_name \
+                            -layer met2 \
+                            -path_segment [list \
+                                [expr {$vx - $half_landing}] $ty \
+                                [expr {$vx + $half_landing}] $ty] \
+                            -width $met2_width \
+                            -status fixed
+                    }
+
+                    incr pin_index
+                    incr escape_count
+                }
+            }
+        }
+
+        puts "route_sram_pin_escapes: created $escape_count SRAM pin escapes"
+
+        ##############################################################
+    ''')
+
+    return True
+
+
+def power_rail_straps_no_tapcells(ht: HammerTool) -> bool:
+    """Keep ChipTop rail generation on met1. The met2 straps connect separately."""
+    if ht.get_setting("par.generate_power_straps_options.by_tracks.generate_rail_layer"):
+        raise ValueError("Disable generate_rail_layer when using the ChipTop met1 rail hook")
+    ht.append(r"""
+reset_db -category add_stripes
+set_db add_stripes_stacked_via_bottom_layer met1
+set_db add_stripes_stacked_via_top_layer met1
+
+set rail_width       0.400
+set rail_spacing     3.740
+set same_net_pitch   8.280
+
+puts "  rail width:       $rail_width"
+puts "  rail spacing:     $rail_spacing"
+puts "  same-net pitch:   $same_net_pitch"
+puts "  core bbox:        [get_db designs .core_bbox]"
+
+add_stripes \
+    -nets {VDD VSS} \
+    -layer met1 \
+    -direction horizontal \
+    -start_from bottom \
+    -start_offset -0.200 \
+    -width $rail_width \
+    -spacing $rail_spacing \
+    -set_to_set_distance $same_net_pitch \
+    -switch_layer_over_obs false \
+    -max_same_layer_jog_length 2.0 \
+    -pad_core_ring_top_layer_limit met1 \
+    -pad_core_ring_bottom_layer_limit met1 \
+    -block_ring_top_layer_limit met1 \
+    -block_ring_bottom_layer_limit met1 \
+    -use_wire_group 0 \
+    -snap_wire_center_to_grid none
+
+reset_db -category add_stripes
+""")
+    return True
+
+
+def unplace_std_cells_pre_power_straps(x: HammerTool) -> bool:
+    x.append('''
+             set stdcells [get_db designs .insts -if {.is_macro == false && .place_status == placed}]
+set_db $stdcells .place_status unplaced
+             ''')
+    return True
+
+def replace_std_cells_post_power_straps(x: HammerTool) -> bool:
+    x.append('''
+             # set stdcells to placed again to seed incremental place flow
+             set_db $stdcells .place_status placed
+             ''')
+    return True
+
+def narrow_sram_pg_blockages(x: HammerTool) -> bool:
+    # The placement halo reserves space for pin escapes. A PG blockage over
+    # that space also flags the regular VDD/VSS routes to SRAM pins as shorts.
+    x.append(r'''
+        set sram_insts [get_db insts -if {.base_cell.name == *sram22*}]
+        set pg_halos [get_db route_blockages -if {.name == sky130_sram_met1_pg_*}]
+        if {[llength $pg_halos] != [llength $sram_insts]} {
+            error "Expected one temporary MET1 PG blockage per SRAM22 instance"
+        }
+        foreach halo $pg_halos {
+            delete_route_blockages -name [get_db $halo .name]
+        }
+        foreach inst $sram_insts {
+            create_route_blockage -pg_nets -layers met1 -rects [get_db $inst .bbox]
+        }
+    ''')
+    return True
+
+
+def repair_route_drcs(x: HammerTool) -> bool:
+    x.append(r'''
+        puts "##### Final routing DRC repair"
+        set max_passes 20
+        for {set pass 1} {$pass <= $max_passes} {incr pass} {
+            check_drc
+            set shorts [get_db markers -if {.layer.name == met1 && .subtype == Metal_Short}]
+            puts "##### DRC pass $pass / $max_passes: [llength $shorts] MET1 short markers"
+            if {![llength $shorts]} {break}
+            if {$pass == $max_passes} {
+                puts "##### WARNING: MET1 shorts remain after $max_passes passes"
+                break
+            }
+            delete_routes -regular_wire_with_drc
+            route_design
+        }
+        puts "##### FINAL MET1 SHORT COUNT: [llength $shorts]"
+    ''')
+    return True
+
+
+def draw_areaidld(x: HammerTool) -> bool:
+    x.append("create_shape -layer AREAIDLD -rect [get_db designs .core_bbox]")
+    return True
+
+def tie_quiet_vddio_rail(x: HammerTool) -> bool:
+    if use_io_cells(x):
+        repair_io_power(x)
+    return True
+
+
+def write_chiptop_netlist_with_pg_pins(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    # Respect the selected library and Hammer's physical-only-cell overrides.
+    # For the Cadence SCL this includes FILL*, FILL_DECAP*, and ANTENNA.
+    excluded_cells = list(dict.fromkeys(x.get_physical_only_cells() + [
+        "sky130_ef_io__connect_vcchib_vccd_and_vswitch_vddio_and_vssio_vssa_vssd_slice_20um",
+        "sky130_ef_io__com_bus_slice_1um",
+        "sky130_ef_io__com_bus_slice_5um",
+        "sky130_ef_io__com_bus_slice_10um",
+        "sky130_ef_io__com_bus_slice_20um",
+        "sky130_ef_io__corner_pad",
+    ]))
+    x.append(
+        f"write_netlist {x.output_netlist_filename} -top_module_first "
+        f"-top_module {x.top_module} -exclude_leaf_cells -phys -flat "
+        f"-exclude_insts_of_cells {{ {' '.join(excluded_cells)} }}"
+    )
+
+    return True
+
+def write_chiptop_drc_lvs_layout(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    map_file = get_or_else(
+        optional_map(x.get_gds_map_file(), lambda f: "-map_file {}".format(f)),
+        ""
+    )
+
+    gds_files = x.technology.read_libs([
+        hammer_tech.filters.gds_filter
+    ], hammer_tech.HammerTechnologyUtils.to_plain_item)
+    if x.hierarchical_mode.is_nonleaf_hierarchical():
+        ilm_gds = list(map(lambda ilm: ilm.gds, x.get_input_ilms()))
+        gds_files.extend(ilm_gds)
+
+    merge_options = "-output_macros" if not x.get_setting("par.inputs.gds_merge") else "-uniquify_cell_names -merge {{ {} }}".format(
+        " ".join(gds_files)
+    )
+
+    unit = ""
+    if (x.get_setting("par.inputs.gds_precision_mode") == "manual"):
+        gds_precision = x.get_setting("par.inputs.gds_precision") or ""
+        valid_values = [100, 200, 1000, 2000, 10000, 20000]
+        if gds_precision in valid_values:
+            unit = "-unit %s" % gds_precision
+        else:
+            x.logger.error(
+                "par.inputs.gds_precision value of \"%s\" must be one of %s" %(
+                    gds_precision, ', '.join([str(x) for x in valid_values])));
+            return False
+
+    x.verbose_append(
+        "write_stream -mode ALL -format stream {map_file} {merge_options} {unit} {gds}".format(
+        map_file=map_file,
+        merge_options=merge_options,
+        gds=x.output_gds_filename.replace(".gds", "_drc_lvs.gds"),
+        unit=unit
+    ))
+    return True
+
+def enable_clock_antenna_insertion(x: HammerTool) -> bool:
+    x.append('set_db route_design_diode_insertion_for_clock_nets true')
+    return True
+
+# ============================================
+#               DRC HOOKS
+# ============================================
+
+def drc_blackboxes(x: HammerTool) -> bool:
+    modules = ['tdc_64']
+    if x.get_setting("vlsi.core.drc_tool")   == "hammer.drc.calibre" :
+        run_file = x.drc_run_file
+        with open(run_file, "a") as f:
+            for module in modules:
+                f.write(f"\nEXCLUDE CELL {module}")
+            f.write('\n')
+    return True
+
+def use_drc_lvs_gds(x: HammerTool) -> bool:
+    if not use_io_cells(x):
+        return True
+    layout = Path(x.layout_file)
+    if not layout.stem.endswith("_drc_lvs"):
+        layout = layout.with_name(f"{layout.stem}_drc_lvs{layout.suffix}")
+    if not layout.is_file():
+        raise FileNotFoundError(
+            f"DRC/LVS layout not found: {layout}. Regenerate the P&R "
+            "write_chiptop_drc_lvs_layout output before running verification."
+        )
+    x.layout_file = str(layout)
+    return True
+
+
+class Driver(CLIDriver):
+    def get_extra_synthesis_hooks(self) -> List[HammerToolHookAction]:
+        return [
+            HammerTool.make_post_insertion_hook("init_environment", check_timing_intent),
+            HammerTool.make_post_insertion_hook("init_environment", dont_touch),
+            HammerTool.make_post_insertion_hook("init_environment", donttouch_iocells),
+            HammerTool.make_pre_insertion_hook("syn_generic", flatten_analog_driver),
+            HammerTool.make_pre_insertion_hook("syn_generic", chiptop_dont_touch),
+        ]
+
+    def get_extra_par_hooks(self) -> List[HammerToolHookAction]:
+        # existing step ordering: ucb.bar/hammer/hammer/par/innovus/__init__.py#L228 
+            # self.init_design,
+            # self.floorplan_design,
+            # self.place_bumps,
+            # self.place_tap_cells,
+            # self.power_straps,
+            # self.place_pins,
+            # self.place_opt_design,
+            # self.clock_tree,
+            # self.add_fillers
+            # self.route_opt_design
+            # self.write_regs
+            # self.design
+        return [
+            HammerTool.make_post_insertion_hook("init_design", set_routing_layers),
+            # sky130_innovus_settings()
+            HammerTool.make_post_insertion_hook("sky130_innovus_settings", enable_clock_antenna_insertion),
+            HammerTool.make_pre_insertion_hook("floorplan_design", par_design_effort),
+            
+            HammerTool.make_pre_insertion_hook("floorplan_design", set_die_snap_to_mfg_grid),
+            HammerTool.make_pre_insertion_hook("floorplan_design", chiptop_dont_route),
+            HammerTool.make_pre_insertion_hook("floorplan_design", chiptop_dont_touch),
+            
+            HammerTool.make_post_insertion_hook("floorplan_design", efabless_ring_io),
+            
+            HammerTool.make_post_insertion_hook("efabless_ring_io", place_sram_macros),
+            
+            # TODO(jimfang) Aug 15 13:50 experiment having innovus handle met1 with heuristic
+            # HammerTool.make_post_insertion_hook("place_sram_macros", block_sram_escape_corridors_from_pg),
+            
+            # HammerTool.make_post_insertion_hook("block_sram_escape_corridors_from_pg", place_reset_level_shifter),
+            
+            
+            HammerTool.make_post_insertion_hook("place_sram_macros", place_reset_level_shifter),
+            
+            
+            
+            HammerTool.make_post_insertion_hook("place_reset_level_shifter", place_por),
+            
+            HammerTool.make_post_insertion_hook("place_por", route_por_power),
+            
+            HammerTool.make_removal_hook("place_bumps"),
+            
+            # Keep the technology step name for existing Innovus checkpoints.
+            HammerTool.make_replacement_hook("power_rail_straps_no_tapcells", power_rail_straps_no_tapcells),
+            HammerTool.make_pre_insertion_hook("power_rail_straps_no_tapcells", unplace_std_cells_pre_power_straps),
+            
+            HammerTool.make_post_insertion_hook("power_straps", narrow_sram_pg_blockages),
+            HammerTool.make_post_insertion_hook("narrow_sram_pg_blockages", replace_std_cells_post_power_straps),
+            
+            # TODO(jimfang) do we still need place_tap_cells if on sky130?
+            
+            HammerTool.make_pre_insertion_hook("place_pins", connect_core_stripes_to_ring), # same as post_insertion_hook("power_straps")
+            
+            HammerTool.make_post_insertion_hook("connect_core_stripes_to_ring", route_reset_level_shifter_power),
+            
+            HammerTool.make_post_insertion_hook("place_pins", assign_chiptop_io_pins),
+            HammerTool.make_removal_hook("place_pins"), # done by assign_chiptop_io_pins()
+            
+            # TODO(jimfang) Aug 15 13:50 experiment having innovus handle met1 with heuristic
+            # HammerTool.make_post_insertion_hook("place_opt_design", route_sram_pin_escapes),
+
+            # move fillers step to after opt_design
+            HammerTool.make_removal_hook("add_fillers"),
+            HammerTool.make_post_insertion_hook("route_opt_design", add_fillers), # route_opt_design if > innovus 231, else opt_design
+            
+            # TODO(jimfang) do we need this still? have there been a A/B study of ! - on/off?
+            # HammerTool.make_pre_insertion_hook("route_opt_design",set_routing_layers), # run again to catch new nets introduced by place_opt_design, CTS, buffer insertion, optimization
+
+            # add final signoff timing
+            # TODO: re-add once we care about timing (DRC/LVS sane)
+            # HammerTool.make_pre_insertion_hook("write_design", signoff_timing),
+
+            # # write final files
+            # HammerTool.make_post_insertion_hook("write_design", write_top_files),
+            
+            
+            
+            HammerTool.make_post_insertion_hook("add_fillers", repair_route_drcs),
+
+            HammerTool.make_pre_insertion_hook("write_design", force_bias_pins_nets),
+            HammerTool.make_pre_insertion_hook("write_design", tie_quiet_vddio_rail),
+            HammerTool.make_pre_insertion_hook("write_design", draw_areaidld),
+            #HammerTool.make_pre_insertion_hook("write_design", ofo_manual_edits),
+            HammerTool.make_post_insertion_hook("write_design", write_chiptop_netlist_with_pg_pins),
+            HammerTool.make_post_insertion_hook("write_design", write_chiptop_drc_lvs_layout),
+
+            # Not needed with manual CPF flow
+            HammerTool.make_removal_hook("sky130_connect_nets"),
+            HammerTool.make_removal_hook("sky130_connect_nets2"),
+        ]
+        
+    def get_extra_drc_hooks(self) -> List[HammerToolHookAction]:
+        # return []
+        # TODO: these are calibre specific, pegasus doesn't have this step name
+        return [
+            # HammerTool.make_removal_hook("pegasus_drc_blackbox_srams"),
+            HammerTool.make_removal_hook("pegasus_drc_blackbox_io_cells"),
+            HammerTool.make_pre_insertion_hook("generate_drc_ctl_file", use_drc_lvs_gds),
+            # HammerTool.make_post_insertion_hook("generate_drc_run_file", drc_blackboxes)
+        ]
+    def get_extra_lvs_hooks(self) -> List[HammerToolHookAction]:
+        return [
+            HammerTool.make_pre_insertion_hook("generate_lvs_ctl_file", use_drc_lvs_gds),
+        ]
+
+if __name__ == '__main__':
+    Driver().main()

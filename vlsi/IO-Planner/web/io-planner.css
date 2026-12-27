@@ -1,0 +1,263 @@
+/* Hammer IO Planner pages: one look for the IO Floorplanner and the IO Router.
+   Black layout canvas (as in Innovus/Virtuoso), a quiet graphite inspector beside it, and one
+   accent, the rats-nest cyan, kept for primary actions and focus. Cell and net colours are
+   semantic and live with the pages that draw them. */
+:root {
+  --canvas: #000000;
+  --chrome: #18191c;
+  --chrome-2: #212327;
+  --rule: #2c2f34;
+  --ink: #e6e7ea;
+  --ink-2: #9a9ea6;
+  --ink-3: #6b7078;
+  --accent: #00e5f0;
+  --ok: #46c26b;
+  --warn: #e2a93b;
+  --bad: #ff5d55;
+  --font-ui: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-id: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font: 13px/1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  background: var(--canvas);
+  color: var(--ink);
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+code, .id { font-family: var(--font-id); font-size: 0.92em; }
+b, strong { font-weight: 600; }
+
+/* ---------- inspector (left) ---------- */
+.sidebar {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--chrome);
+  border-right: 1px solid var(--rule);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  padding: 14px 14px 10px;
+}
+.brand .name { flex-basis: 100%; font-weight: 600; font-size: 15px; letter-spacing: 0.02em; }
+.brand .page { color: var(--ink-2); }
+.brand .spacer { flex: 1; }
+
+/* sections: collapsible, separated by a rule, sentence-case headings */
+details.section { border-top: 1px solid var(--rule); }
+details.section > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 9px 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+details.section > summary::-webkit-details-marker { display: none; }
+details.section > summary::before {
+  content: "";
+  width: 5px; height: 5px;
+  border-right: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(-45deg);
+  margin-right: 3px;
+  transition: transform 0.12s;
+}
+details.section[open] > summary::before { transform: rotate(45deg); }
+details.section > summary .aside { margin-left: auto; color: var(--ink-2); font-weight: 400; }
+details.section > summary:hover { color: #fff; }
+.section-body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+/* label + control on one line */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.row > label { color: var(--ink-2); }
+.stack { display: flex; flex-direction: column; gap: 4px; }
+.stack > label { color: var(--ink-2); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+input[type=text], select, textarea {
+  background: var(--chrome-2);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  border-radius: 4px;
+  font: inherit;
+  padding: 4px 7px;
+  outline: none;
+}
+select { padding-right: 4px; max-width: 170px; }
+.stack select, .stack input[type=text] { max-width: none; width: 100%; }
+input[type=text]:focus, select:focus, textarea:focus { border-color: var(--accent); }
+textarea {
+  width: 100%;
+  font-family: var(--font-id);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre;
+  resize: vertical;
+  background: var(--canvas);
+}
+
+/* checkboxes as small switches */
+input[type=checkbox] {
+  appearance: none;
+  width: 26px; height: 14px;
+  border-radius: 7px;
+  background: var(--rule);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s;
+}
+input[type=checkbox]::after {
+  content: "";
+  position: absolute; top: 2px; left: 2px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--ink-2);
+  transition: transform 0.12s, background 0.12s;
+}
+input[type=checkbox]:checked { background: rgba(0, 229, 240, 0.35); }
+input[type=checkbox]:checked::after { transform: translateX(12px); background: var(--accent); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+
+/* buttons: one primary per section, the rest quiet */
+.btn-row { display: flex; gap: 6px; }
+.btn-row .btn { flex: 1; }
+.btn {
+  font: inherit;
+  font-weight: 500;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+  background: var(--chrome-2);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #001417; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.1); }
+.btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+
+/* status lines: a dot and a few words; silent when there's nothing to say */
+.messages { display: flex; flex-direction: column; gap: 3px; }
+.messages:empty { display: none; }
+.msg { color: var(--ink-2); padding-left: 13px; position: relative; white-space: pre-wrap; word-break: break-word; }
+.msg::before {
+  content: ""; position: absolute; left: 1px; top: 0.5em;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3);
+}
+.msg.ok::before { background: var(--ok); }
+.msg.warn { color: var(--ink); }
+.msg.warn::before { background: var(--warn); }
+.msg.bad { color: var(--ink); }
+.msg.bad::before { background: var(--bad); }
+.note { color: var(--ink-2); }
+.note b { color: var(--ink); }
+.dirty { color: var(--warn); }
+
+/* tables: hairlines, numbers right */
+.table-wrapper { max-height: 220px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 4px; text-align: left; border-bottom: 1px solid var(--rule); }
+th { color: var(--ink-2); font-weight: 500; position: sticky; top: 0; background: var(--chrome); }
+td.num, th.num { text-align: right; }
+td code { color: var(--ink); }
+tr:last-child td { border-bottom: none; }
+
+/* legend */
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; color: var(--ink-2); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+
+/* ---------- canvas side ---------- */
+.main-content { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
+.toolbar {
+  height: 36px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--chrome);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.toolbar .grow { flex: 1; }
+.toolbar #inputMode { width:142px; height:26px; padding:2px 6px; cursor:pointer; }
+.tool-btn {
+  font: inherit;
+  min-width: 26px; height: 24px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tool-btn:hover:not(:disabled) { border-color: var(--rule); background: var(--chrome-2); }
+.tool-btn:disabled { opacity: 0.4; cursor: default; }
+.tool-sep { width: 1px; height: 16px; background: var(--rule); margin: 0 4px; }
+.readout { font-family: var(--font-id); font-size: 11.5px; color: var(--ink-2); min-width: 44px; text-align: center; }
+
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--chrome);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 6px 8px;
+  line-height: 1.45;
+  display: none;
+  max-width: 320px;
+  z-index: 5;
+}
+.tooltip .t-name { font-weight: 600; word-break: break-all; }
+.tooltip .t-row { color: var(--ink-2); }
+
+/* inside the Hammer IO Planner tabs (index.html) the tab bar names the page */
+.embedded .brand .name, .embedded .brand .page, .embedded .embed-hide { display: none; }
+.embedded .brand:not(:has(.tool-btn:not(.embed-hide))) { display: none; }
+.embedded .brand { padding-top: 8px; padding-bottom: 4px; }
+.embedded .status-block { padding-top: 10px; }
+
+/* dark scrollbars everywhere (panel, tables, settings text) */
+:root { color-scheme: dark; }
+* { scrollbar-width: thin; scrollbar-color: #3a3d43 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #3a3d43; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #4a4e55; }
+::-webkit-scrollbar-corner { background: transparent; }
+/* settings fields (settings_form.js), used by the IO Router's cards and the IO Floorplanner's sidebar */
+.sf-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px; }
+.sf-row.top { align-items: start; }
+.sf-row > label { color: var(--ink-2); line-height: 1.25; }
+.sf-row.changed > label { color: var(--accent); }
+.sf-in { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sf-in > input, .sf-in > select { flex: 1; width: 100%; min-width: 0; max-width: none; }
+.sf-in .unit { color: var(--ink-3); font-size: 12px; min-width: 18px; }
+.sf input[type=number], .sf-fields input[type=number] { background: var(--chrome-2); border: 1px solid var(--rule); color: var(--ink); border-radius: 4px; font: inherit; padding: 4px 7px; outline: none; }
+.sf input[type=number]:focus, .sf-fields input[type=number]:focus { border-color: var(--accent); }
+.sf input.bad, .sf select.bad, .sf-fields input.bad, .sf-fields select.bad { border-color: var(--bad); outline: 1px solid var(--bad); }
+.sf-hint { color: var(--ink-3); font-size: 11.5px; grid-column: 2; margin-top: -3px; }
+.sf-checks { display: flex; gap: 12px; flex-wrap: wrap; }
+.sf-checks label { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); }
+.sf-map { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sf-maphead, .sf-maprow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 26px; gap: 6px; }
+.sf-maphead { color: var(--ink-3); font-size: 11.5px; }
+.sf-maprow > input { width: 100%; min-width: 0; max-width: none; }
+.sf-maprow .btn, .sf-map > .btn { height: 26px; padding: 0 8px; color: var(--ink-2); }
+.sf-map > .btn { align-self: flex-start; }
