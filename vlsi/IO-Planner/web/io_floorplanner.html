@@ -1,0 +1,2056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hammer IO Planner · IO Floorplanner</title>
+  <!-- Fabric.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+  <script src="yaml_edit.js"></script>
+  <script src="navigation.js"></script>
+  <script src="settings_form.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="io-planner.css">
+  <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
+  <style>
+    .status-block { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 3px; }
+    .status-block:not(:has(.msg)) { display: none; }
+    .edge-stats { display: flex; gap: 4px; flex-wrap: wrap; }
+    .status-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .badge { border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; color: var(--ink-2); font-size: 12px; }
+    /* Planner settings in a drawer under the canvas, as in the IO Router. The bar between them
+       drags to resize; click it (or drag it all the way down) to fold the settings away. */
+    .drawer { height: 260px; max-height: 85vh; display: flex; flex-direction: column; background: var(--chrome); flex-shrink: 0; }
+    .drawer.collapsed { height: auto !important; }
+    .drawer.collapsed .drawer-body { display: none; }
+    .drawer-grip {
+      height: 12px; flex-shrink: 0; cursor: ns-resize;
+      border-top: 1px solid var(--rule);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    }
+    .drawer-grip::before, .drawer-grip::after { content: ""; width: 34px; height: 2px; border-radius: 1px; background: var(--ink-3); }
+    .drawer-grip:hover::before, .drawer-grip:hover::after, .drawer.dragging .drawer-grip::before, .drawer.dragging .drawer-grip::after { background: var(--accent); }
+    .drawer-head { display: flex; align-items: center; gap: 10px; padding: 0 10px 6px 8px; min-height: 34px; }
+    .drawer-head .grow { flex: 1; }
+    .dtab { font: inherit; font-weight: 600; padding: 4px 8px; border: none; border-radius: 4px; background: none; color: var(--ink); cursor: pointer; }
+    .dtab.on { background: var(--chrome-2); }
+    .drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+    .drawer-msgs { padding: 6px 14px; border-bottom: 1px solid var(--rule); max-height: 35%; overflow-y: auto; }
+    .drawer-msgs:not(:has(.msg)) { display: none; }
+    .drawer-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 16px; background: var(--canvas); }
+    .sf-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+    /* The settings cards stand in columns (each card says which); a narrow drawer wraps them. */
+    #settingsForm { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+    #settingsForm .sf-col { flex: 1 1 290px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+    /* compact settings: label beside its box, short boxes, help text in the tooltip only */
+    #settingsForm { gap: 10px; }
+    #settingsForm .sf-col { flex: 0 1 330px; gap: 10px; }
+    #settingsForm .sf-card { gap: 5px; padding: 8px 10px 10px; }
+    #settingsForm .sf-row { grid-template-columns: 118px minmax(0, 1fr); align-items: center; gap: 8px; }
+    #settingsForm .sf-row.top { align-items: start; }
+    #settingsForm .sf-hint, #settingsForm .sf-card .sub { display: none; }
+    #settingsForm .sf-in > input, #settingsForm .sf-in > select { flex: 0 1 140px; }
+    #settingsForm .sf-in > input[type=text] { flex-basis: 190px; }
+    #settingsForm .sf-maphead, #settingsForm .sf-maprow { grid-template-columns: 90px 70px 22px; gap: 4px; }
+    #settingsForm .sf-maprow .btn, #settingsForm .sf-map > .btn { height: 22px; padding: 0 6px; }
+    #settingsForm .sf-checks { gap: 4px 10px; }
+    .sf-fields .sf-card { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--chrome-2); padding: 10px 12px 12px; min-width: 0; }
+    .sf-fields .sf-card h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+    .sf-fields .sf-card .sub { color: var(--ink-3); font-size: 11.5px; font-family: var(--font-id); word-break: break-all; }
+    .sf-fields.sf-side { display: flex; flex-direction: column; gap: 6px; }
+    .sf-fields.sf-side .sf-row { grid-template-columns: 90px minmax(0, 1fr); align-items: center; }
+    .sf-fields .sf-row { grid-template-columns: 1fr; gap: 3px; }
+    .sf-fields .sf-hint { grid-column: 1; margin-top: 0; }
+    .canvas-legend { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 10; pointer-events: none;
+                     display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px;
+                     background: rgba(24, 25, 28, 0.85); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 10px; }
+    .canvas-container-wrapper { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--canvas); }
+  </style>
+</head>
+<body>
+
+  <div class="sidebar">
+    <div class="brand">
+      <span class="name">Hammer IO Planner</span><span class="page">IO Floorplanner</span>
+      <span class="spacer"></span>
+      <button class="tool-btn embed-hide" onclick="openViewer()" title="Open the IO Router">Router</button>
+    </div>
+    <div class="status-block">
+      <div class="messages" id="previewMessages"></div>
+      <div class="messages" id="buildMessages"></div>
+    </div>
+
+    <details class="section" open>
+      <summary>View</summary>
+      <div class="section-body">
+        <div class="row"><label for="showNames">Show cell names</label><input type="checkbox" id="showNames" checked onchange="setShowNames(this.checked)"></div>
+        <div class="row"><label for="ratsMode">Show all rats nest</label><input type="checkbox" id="ratsMode" onchange="updateRats()"></div>
+      </div>
+    </details>
+    <details class="section" open>
+      <summary>Bumps</summary>
+      <div class="section-body">
+        <div class="row"><label for="lockPower">Lock power bumps</label><input type="checkbox" id="lockPower" checked onchange="onLockPower()"></div>
+        <div class="table-wrapper"><table>
+          <thead><tr><th>Net</th><th class="num">On die</th><th class="num">Off die</th></tr></thead>
+          <tbody id="bumpTable"><tr><td colspan="3" class="note">Loading…</td></tr></tbody>
+        </table></div>
+        <div class="messages" id="bumpSummary"></div>
+        <div class="note" id="bumpStatus"></div>
+        <div class="btn-row">
+          <button class="btn primary" id="saveBumpsBtn" onclick="saveBumps()" disabled>Save bumps</button>
+          <button class="btn" id="revertBumpsBtn" onclick="revertBumps()" disabled>Revert</button>
+        </div>
+        <div class="messages" id="bumpSaveMessages"></div>
+        <div class="messages" id="bumpMessages"></div>
+      </div>
+    </details>
+    <details class="section" open>
+      <summary>IO ring<span class="aside id" id="padringName">padring.yml</span></summary>
+      <div class="section-body">
+        <div class="status-row">
+          <div class="note" id="ringStatus">Loading…</div>
+          <div class="edge-stats">
+            <span class="badge" id="badge-left">L 0</span>
+            <span class="badge" id="badge-top">T 0</span>
+            <span class="badge" id="badge-right">R 0</span>
+            <span class="badge" id="badge-bottom">B 0</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="buildBtn" onclick="saveAndBuild()">Save and build</button>
+          <button class="btn" onclick="loadFromServer(true)">Reload</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="genPadringBtn" onclick="generatePadring()" disabled
+                  title="Replace the whole IO ring with one pad per signal bump, each on the nearest of the edges set in Planner settings, then save and build">Generate from bumps</button>
+          <button class="btn" id="placeClampsBtn" onclick="placeClamps()"
+                  title="Lay out the VDD and VDDIO clamps between the pads of every edge again, at the intervals set in Planner settings. The clamps at the ends of an edge, and POC, stay.">Place clamps</button>
+        </div>
+      </div>
+    </details>
+    <details class="section" open>
+      <summary>Add a cell</summary>
+      <div class="section-body">
+        <div class="stack"><label for="cellName">Signal or tag</label>
+          <input type="text" id="cellName" value="" placeholder="data[7], gpio_0, <vdd>"></div>
+        <div class="pair">
+          <select id="quickTags" onchange="applyQuickTag(this.value)">
+            <option value="">Signal</option>
+            <option value="<vdd>">VDD clamp</option>
+            <option value="<vddio>">VDDIO clamp</option>
+            <option value="<poc>">POC</option>
+            <option value="<rte>">RTE</option>
+            <option value="<cut>">Cut</option>
+            <option value="<space>">Spacer</option>
+            <option value="<smspace>">Small spacer</option>
+          </select>
+          <select id="cellSide">
+            <option value="left">Left edge</option>
+            <option value="top">Top edge</option>
+            <option value="right">Right edge</option>
+            <option value="bottom">Bottom edge</option>
+          </select>
+        </div>
+        <button class="btn" onclick="addIOCell()">Add to edge</button>
+      </div>
+    </details>
+
+  </div>
+
+  <div class="main-content">
+    <div class="toolbar">
+      <button class="tool-btn" onclick="undo()" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="tool-btn" onclick="redo()" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <span class="grow"></span>
+      <button class="tool-btn" id="probeBtn" onclick="showInRouter()" title="Show the selected cell in the IO Router (or Ctrl+click it)" disabled>Show in Router</button>
+      <span class="tool-btn" style="cursor:help" title="Drag a cell onto the middle of another to swap them (white outline).&#10;Drop it on the seam between two cells to insert it there (cyan bar); hold Shift to always insert.&#10;Ctrl+click (Cmd+click) a cell to show it in the IO Router.&#10;Drag a bump onto another to swap, or onto an empty spot to move it.&#10;Pinch or use the wheel to zoom. Pan with two fingers, Space, Alt or middle-drag.&#10;Delete removes the selected cells. Ctrl+Z undoes.">?</span>
+      <span class="tool-sep"></span>
+      <select id="inputMode" aria-label="Canvas input mode"></select>
+      <button class="tool-btn" onclick="zoomBy(1 / 1.25)" title="Zoom out">−</button>
+      <span class="readout" id="zoomLabel">100%</span>
+      <button class="tool-btn" onclick="zoomBy(1.25)" title="Zoom in">+</button>
+      <button class="tool-btn" onclick="fitView()" title="Fit die (F)" aria-keyshortcuts="F">Fit</button>
+    </div>
+    <div class="canvas-container-wrapper" id="canvasWrap">
+      <canvas id="chipCanvas" width="800" height="600"></canvas>
+      <div class="legend canvas-legend" id="legend"></div>
+    </div>
+    <!-- Bottom drawer: Planner settings (the project YAML). Drag the bar to resize, click it to fold away. -->
+    <section class="drawer" id="settingsDrawer">
+      <div class="drawer-grip" id="drawerGrip" title="Drag to resize, click to fold away"></div>
+      <div class="drawer-head">
+        <button class="dtab on" id="settingsTab" title="Tech plugin, IO ring, bump grid and bump assignments">Planner settings</button>
+        <span class="grow"></span>
+        <span id="settingsStatus"></span>
+        <span class="id note">Project YAML</span>
+        <button class="btn primary" id="saveSettingsBtn" onclick="saveDrawer()" title="Save the project YAML and rebuild the ring. Press Route in the IO Router to update the routes (Ctrl+S)">Save</button>
+        <button class="btn" onclick="loadSettings()" title="Discard unsaved edits and reload the project YAML">Reload</button>
+      </div>
+      <div class="drawer-body">
+        <div class="messages drawer-msgs" id="settingsMessages"></div>
+        <div class="drawer-scroll"><div class="sf-fields" id="settingsForm"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Tells the IO Router (another tab or frame) what this page saved, and hears what it saved.
+    // One channel object for both, so the page doesn't hear its own messages.
+    var plannerChannel = (() => { try { return new BroadcastChannel('io-planner'); } catch (e) { return null; } })();
+
+    const CANVAS_FONT = '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+    // Canvas Setup
+    const canvasWrap = document.getElementById('canvasWrap');
+    const canvas = new fabric.Canvas('chipCanvas', {
+      backgroundColor: '#000000',
+      selection: true,
+      selectionColor: 'rgba(0, 229, 240, 0.08)',
+      selectionBorderColor: '#00e5f0',
+      selectionLineWidth: 1,
+      preserveObjectStacking: true
+    });
+    // Cells are positioned by the layout engine, so no resize / rotate handles
+    fabric.ActiveSelection.prototype.hasControls = false;
+
+    // Square die: every edge has the same length. padding = the corner cell's size.
+    const chipConfig = {
+      cx: 360,
+      cy: 310,
+      dieWidth: 500,
+      dieHeight: 500,
+      coreWidth: 340,
+      coreHeight: 340,
+      padding: 40
+    };
+
+    const edgeLimits = {
+      horizontal: chipConfig.dieWidth - (2 * chipConfig.padding),
+      vertical: chipConfig.dieHeight - (2 * chipConfig.padding)
+    };
+
+    const DEFAULT_CELL_SPAN = 32;
+    const LABEL_ROOM = 150;        // space outside the die kept for the signal names
+    const LABEL_COLORS = { pad: '#cbd5e1', space: '#64748b' };   // pads light grey, tags in their cell colour
+    const MIN_CELL_SPAN = 4;
+    const CELL_DEPTH = 38;
+    const GAP = 2;
+
+
+    // The edges io_ring.py builds. The bottom edge is optional: with no cells on it the ring is
+    // three-sided (no bottom corners), as on the class chip.
+    const SIDES = ['left', 'top', 'right', 'bottom'];
+    const hasBottomCells = () => canvas.getObjects().some(o => o.cellData && o.cellData.side === 'bottom');
+    let sizedForBottom = false;    // whether the die and bump map were laid out with a bottom row of cells
+    let SPACE_TAGS = ['<space>', '<smspace>'];   // replaced by io-planner.io.spaces' tags when io-planner.yml loads
+    const isVerticalSide = side => side === 'left' || side === 'right';
+
+    // ---------------------------------------------------------------
+    // Zoom & pan
+    // ---------------------------------------------------------------
+    const ZOOM_MIN = 0.2;
+    const ZOOM_MAX = 8;
+    let hoverPad = null;         // the pad under the mouse: its name is the only one shown
+    let autoFit = true;          // keep the die fitted until the user zooms or pans
+    let spaceDown = false;
+    let isPanning = false;
+    let panLast = null;
+
+    function clampZoom(z) { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)); }
+
+    function updateZoomLabel() {
+      document.getElementById('zoomLabel').textContent = Math.round(canvas.getZoom() * 100) + '%';
+    }
+
+    // Cell names outside the die: always, or only the one under the mouse ("Show cell names").
+    let showNames = (() => { try { return localStorage.getItem('io-planner.showNames') !== '0'; } catch (e) { return true; } })();
+    function updateLabelVisibility() {
+      const hovered = hoverPad && hoverPad.cellData && hoverPad.cellData.labelObj;
+      for (const o of canvas.getObjects()) if (o.isOutsideLabel) o.visible = showNames || o === hovered;
+    }
+    function setShowNames(on) {
+      showNames = on;
+      try { localStorage.setItem('io-planner.showNames', on ? '1' : '0'); } catch (e) {}
+      updateLabelVisibility();
+      canvas.requestRenderAll();
+    }
+
+    function zoomAt(x, y, z) {
+      canvas.zoomToPoint(new fabric.Point(x, y), clampZoom(z));
+      updateZoomLabel();
+    }
+
+    function zoomBy(factor) {
+      autoFit = false;
+      zoomAt(canvas.getWidth() / 2, canvas.getHeight() / 2, canvas.getZoom() * factor);
+    }
+
+    function fitView() {
+      autoFit = true;
+      const w = canvas.getWidth(), h = canvas.getHeight();
+      const margin = 24;
+      const legend = document.getElementById('legend');
+      const legendRoom = legend ? legend.offsetHeight + 12 : 0;   // the colour key floats over the canvas's bottom
+      const room = LABEL_ROOM;   // canvas units outside the die for the signal names
+      const below = hasBottomCells() ? room : 0;   // names below the die too on a four-sided ring
+      const z = clampZoom(Math.min(
+        (w - margin * 2) / (chipConfig.dieWidth + 2 * room),
+        (h - margin * 2 - legendRoom) / (chipConfig.dieHeight + room + below)
+      ));
+      const cy = chipConfig.cy - (room - below) / 2;
+      canvas.setViewportTransform([z, 0, 0, z, w / 2 - chipConfig.cx * z, (h - legendRoom) / 2 - cy * z]);
+      updateZoomLabel();
+      canvas.requestRenderAll();
+    }
+
+    function resizeCanvas() {
+      const w = canvasWrap.clientWidth, h = canvasWrap.clientHeight;
+      if (!w || !h) return;
+      canvas.setDimensions({ width: w, height: h });
+      if (autoFit) fitView(); else canvas.requestRenderAll();
+    }
+
+    bindCanvasNavigation(canvas.upperCanvasEl, {
+      fit: fitView,
+      zoom(factor,e) {
+        autoFit = false;
+        const bounds = canvas.upperCanvasEl.getBoundingClientRect();
+        zoomAt(e.clientX - bounds.left, e.clientY - bounds.top, canvas.getZoom() * factor);
+      },
+      pan(dx,dy) {
+        autoFit = false;
+        canvas.relativePan(new fabric.Point(-dx,-dy));
+      }
+    });
+
+    // Panning: Space+drag, Alt+drag or middle-mouse drag. The listener runs in the capture
+    // phase so Fabric never starts a selection box / object drag for these gestures.
+    canvas.upperCanvasEl.addEventListener('mousedown', (e) => {
+      if (e.button === 1 || e.altKey || spaceDown) {
+        isPanning = true;
+        autoFit = false;
+        panLast = { x: e.clientX, y: e.clientY };
+        canvas.defaultCursor = 'grabbing';
+        canvas.hoverCursor = 'grabbing';
+        canvas.upperCanvasEl.style.cursor = 'grabbing';
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      canvas.relativePan(new fabric.Point(e.clientX - panLast.x, e.clientY - panLast.y));
+      panLast = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isPanning) return;
+      isPanning = false;
+      setPanCursor(spaceDown);
+    });
+
+    function setPanCursor(active) {
+      canvas.defaultCursor = active ? 'grab' : 'default';
+      canvas.hoverCursor = active ? 'grab' : 'move';
+      canvas.upperCanvasEl.style.cursor = active ? 'grab' : 'default';
+    }
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(resizeCanvas).observe(canvasWrap);
+    } else {
+      window.addEventListener('resize', resizeCanvas);
+    }
+
+    // ---------------------------------------------------------------
+    // Undo / redo (snapshots of the signal order on every edge)
+    // ---------------------------------------------------------------
+    const HISTORY_LIMIT = 200;
+    const undoStack = [];
+    const redoStack = [];
+    let historyCurrent = null;
+    let restoringHistory = false;
+
+    function snapshotState() {
+      return JSON.stringify({
+        left: getEdgeOrder('left'),
+        top: getEdgeOrder('top'),
+        right: getEdgeOrder('right'),
+        bottom: getEdgeOrder('bottom')
+      });
+    }
+
+    // What undo/redo restores: the ring (above) and where every bump is.
+    function historyState() {
+      return JSON.stringify({ ring: snapshotState(), bumps: bumpMap ? bumpMap.bumps.map(b => [b.x, b.y]) : null });
+    }
+
+    // Called at the end of every layout pass and after a bump move; records a step only if
+    // something changed
+    function commitHistory() {
+      if (restoringHistory) return;
+      const s = historyState();
+      if (historyCurrent === null) { historyCurrent = s; return; }
+      if (s === historyCurrent) return;
+      undoStack.push(historyCurrent);
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+      historyCurrent = s;
+      redoStack.length = 0;
+    }
+
+    function applySnapshot(snapJson) {
+      const top = JSON.parse(snapJson);
+      const snap = top.ring ? JSON.parse(top.ring) : top;
+      restoringHistory = true;
+      if (top.bumps && bumpMap && top.bumps.length === bumpMap.bumps.length) {
+        bumpMap.bumps.forEach((b, i) => { [b.x, b.y] = top.bumps[i]; b.on_die = bumpOnDie(b.x, b.y); });
+        clearLink();
+        drawBumpMap();   // the re-layout below redraws the rats nest and the checks
+      }
+      canvas.discardActiveObject();
+      canvas.getObjects().filter(o => o.cellData).forEach(o => canvas.remove(o));
+      SIDES.forEach(side => {
+        (snap[side] || []).forEach(name => createAndAddGroup(name, side));
+      });
+      canvas.discardActiveObject();
+      relayoutAllEdges();
+      restoringHistory = false;
+      renderBumpStatus();
+    }
+
+    function undo() {
+      if (!undoStack.length) return;
+      redoStack.push(historyCurrent);
+      historyCurrent = undoStack.pop();
+      applySnapshot(historyCurrent);
+    }
+
+    function redo() {
+      if (!redoStack.length) return;
+      undoStack.push(historyCurrent);
+      historyCurrent = redoStack.pop();
+      applySnapshot(historyCurrent);
+    }
+
+    // ---------------------------------------------------------------
+    // Keyboard shortcuts
+    // ---------------------------------------------------------------
+    function isTextEntry(el) {
+      if (!el) return false;
+      if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+      if (el.tagName === 'INPUT') {
+        const t = (el.type || 'text').toLowerCase();
+        return ['text', 'number', 'search', 'email', 'url', 'password'].includes(t);
+      }
+      return false;
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const typing = isTextEntry(e.target);
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && !typing) {
+        const k = e.key.toLowerCase();
+        if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+        if (k === 'y') { e.preventDefault(); redo(); return; }
+      }
+
+      if ((e.key === 'Backspace' || e.key === 'Delete') && !typing) {
+        if (canvas.getActiveObjects().some(o => o.cellData)) {
+          e.preventDefault();
+          deleteSelected();
+        }
+        return;
+      }
+
+      if (e.code === 'Space' && !typing && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
+        e.preventDefault();
+        if (!spaceDown) { spaceDown = true; if (!isPanning) setPanCursor(true); }
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && spaceDown) {
+        spaceDown = false;
+        if (!isPanning) setPanCursor(false);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      spaceDown = false;
+      isPanning = false;
+      setPanCursor(false);
+    });
+
+    // Truncates visual label for canvas rendering without altering full signal string in cellData
+    function formatCanvasLabel(fullName, maxChars) {
+      if (!fullName) return '';
+      if (maxChars < 3) return '…';
+      if (fullName.length <= maxChars) return fullName;
+      return fullName.substring(0, maxChars - 1) + '…';
+    }
+
+    // ---------------------------------------------------------------
+    // Bump map: the bump file as a grid inside the die (not to scale), like the spreadsheet.
+    // ---------------------------------------------------------------
+    const BUMP_COLORS = { signal: '#3b82f6', vdd: '#ef4444', vddio: '#f59e0b', vss: '#22c55e', nc: '#64748b' };
+    let bumpMap = null;               // /api/bumps
+    let bumpsBySignal = new Map();    // signal name -> [bump objects]
+    let shortName = n => n;
+
+    // Shorter labels: drop a leading name part most signals share (e.g. a bus prefix).
+    function makeShortName(names) {
+      const counts = new Map();
+      for (const n of names) {
+        const parts = n.split('_');
+        for (let k = 1; k < parts.length; k++) {
+          const pre = parts.slice(0, k).join('_') + '_';
+          counts.set(pre, (counts.get(pre) || 0) + 1);
+        }
+      }
+      let best = '';
+      for (const [pre, c] of counts) if (c >= names.length * 0.5 && pre.length > best.length) best = pre;   // shared by most
+      return n => (best && n.startsWith(best) && n.length > best.length) ? n.slice(best.length) : n;
+    }
+
+    async function loadBumps() {
+      const sum = document.getElementById('bumpSummary');
+      try {
+        const res = await fetch('/api/bumps', { cache: 'no-store' });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.output);
+        bumpMap = data;
+      } catch (err) {
+        bumpMap = null;
+        sum.innerHTML = `<div class="msg bad">No bump map: ${esc(err.message)}</div>`;
+        document.getElementById('bumpTable').innerHTML = '';
+        return;
+      }
+      sizeDieForBumps();
+      drawBumpMap();
+      buildRats();
+      renderBumpChecks();
+      savedBumps = bumpPositions();
+      if (historyCurrent !== null) historyCurrent = historyState();   // loading isn't an undo step
+      renderBumpStatus();
+    }
+
+    // The die is drawn to fit the bump map, not the other way round: every bump cell gets
+    // the same readable shape (wider than tall, like the spreadsheet), and the die is the
+    // bump grid plus room for the IO ring around it. Not to scale with the real chip.
+    const BUMP_CELL_W = 24, BUMP_CELL_H = 16;
+    const BUMP_LABEL_ROOM = 12, BUMP_NUM_ROOM = 9, BUMP_PAD = 6;
+    function sizeDieForBumps() {
+      if (!bumpMap) return;
+      const ring = 2 + CELL_DEPTH + BUMP_PAD;
+      sizedForBottom = hasBottomCells();
+      const bottomRoom = sizedForBottom ? ring : BUMP_PAD;   // a row of cells along the bottom, or just a margin
+      // ...but keep the IO cells readable too: at least MIN_SLOT per cell along every edge
+      // (counting ~30% extra, for clamps placed later), making the die taller or
+      // wider than the bump grid alone would.
+      const MIN_SLOT = 9;
+      const along = side => sortedEdgeCells(side).filter(c => !isSpacer(c.cellData.name)).length * 1.3;
+      const needH = Math.max(along('left'), along('right')) * MIN_SLOT + 2 * chipConfig.padding;
+      const needW = Math.max(along('top'), along('bottom')) * MIN_SLOT + 2 * chipConfig.padding;
+      const cellH = Math.max(BUMP_CELL_H, (needH - ring - BUMP_NUM_ROOM - bottomRoom) / bumpMap.ny);
+      const cellW = Math.max(BUMP_CELL_W, (needW - 2 * ring - BUMP_LABEL_ROOM) / bumpMap.nx);
+      chipConfig.dieWidth = 2 * ring + BUMP_LABEL_ROOM + bumpMap.nx * cellW;
+      chipConfig.dieHeight = ring + BUMP_NUM_ROOM + bumpMap.ny * cellH + bottomRoom;
+      edgeLimits.horizontal = chipConfig.dieWidth - 2 * chipConfig.padding;
+      edgeLimits.vertical = chipConfig.dieHeight - 2 * chipConfig.padding;
+      drawChipLayout();
+      relayoutAllEdges(true);
+      fitView();
+    }
+
+    function drawBumpMap() {
+      canvas.getObjects().filter(o => o.isBumpMap).forEach(o => canvas.remove(o));
+      bumpsBySignal = new Map();
+      if (!bumpMap) return;
+      const { nx, ny, bumps, rows } = bumpMap;
+      // Fill the space inside the IO ring: in from the left, top and right rows of cells, and
+      // up from the bottom row (or down to near the bottom edge on a three-sided ring).
+      const labelRoom = BUMP_LABEL_ROOM, numRoom = BUMP_NUM_ROOM, pad = BUMP_PAD, ring = 2 + CELL_DEPTH + pad;
+      const dieL = chipConfig.cx - chipConfig.dieWidth / 2, dieT = chipConfig.cy - chipConfig.dieHeight / 2;
+      const ax0 = dieL + ring, ax1 = dieL + chipConfig.dieWidth - ring;
+      const ay0 = dieT + ring, ay1 = dieT + chipConfig.dieHeight - (sizedForBottom ? ring : pad);
+      // Cells as big as fit, up to 1.6x taller than wide (or wider than tall) to use the space.
+      let cw = (ax1 - ax0 - labelRoom) / nx, ch = (ay1 - ay0 - numRoom) / ny;   // = BUMP_CELL_W x H once the die is sized
+      cw = Math.min(cw, ch * 2); ch = Math.min(ch, cw * 2);
+      const sz = Math.min(cw, ch);                                                // for label sizes
+      const gx = (ax0 + ax1) / 2 - (nx * cw + labelRoom) / 2 + labelRoom;          // grid's left edge
+      const gy = (ay0 + ay1) / 2 - (ny * ch + numRoom) / 2 + numRoom;              // grid's top edge
+      bumpGrid = { gx, gy, cw, ch, nx, ny };   // for dragging bumps
+      const add = o => { o.isBumpMap = true; canvas.add(o); return o; };
+      const txt = (t, o) => add(new fabric.Text(t, { fontFamily: CANVAS_FONT, selectable: false, evented: false,
+                                                       originX: 'center', originY: 'center', ...o }));
+      for (let r = 0; r < ny; r++)          // row letters, top row = y = ny
+        txt(rows[ny - 1 - r], { left: gx - labelRoom / 2, top: gy + (r + 0.5) * ch, fontSize: Math.min(5, sz * 0.4), fill: '#64748b' });
+      for (let c = 0; c < nx; c++)
+        txt(String(c + 1), { left: gx + (c + 0.5) * cw, top: gy - numRoom / 2, fontSize: Math.min(4.5, sz * 0.35), fill: '#64748b' });
+      for (let c = 0; c < nx; c++) for (let r = 0; r < ny; r++)   // every grid position, faintly
+        add(new fabric.Rect({ left: gx + (c + 0.5) * cw, top: gy + (r + 0.5) * ch, width: cw - 1, height: ch - 1,
+                              originX: 'center', originY: 'center', fill: '#1a1c20', opacity: 0.6,
+                              selectable: false, evented: false }));
+      shortName = makeShortName(bumps.filter(b => b.net === 'signal').map(b => b.name));
+      for (const b of bumps) {
+        const x = gx + (b.x - 0.5) * cw, y = gy + (ny - b.y + 0.5) * ch;
+        const col = BUMP_COLORS[b.net];
+        const rect = add(new fabric.Rect({ left: x, top: y, width: cw - 1, height: ch - 1, originX: 'center', originY: 'center',
+          fill: b.net === 'nc' ? 'rgba(0,0,0,0)' : col, opacity: b.on_die ? (b.net === 'signal' ? 0.55 : 0.4) : 0.15,
+          stroke: b.net === 'nc' ? col : '#000000', strokeWidth: 0.5, strokeDashArray: b.net === 'nc' ? [1.5, 1] : null,
+          selectable: false, evented: true, hoverCursor: isLocked(b) ? 'not-allowed' : 'grab' }));
+        rect.bumpData = { ...b, row: rows[b.y - 1] };
+        if (b.net === 'signal') {
+          rect.labelObj = txt(shortName(b.name), { left: x, top: y, fontSize: Math.max(1.2, Math.min(3.6, cw * 1.6 / Math.max(6, shortName(b.name).length))),
+                                   fill: '#f8fafc', opacity: b.on_die ? 1 : 0.4 });
+          if (!bumpsBySignal.has(b.name)) bumpsBySignal.set(b.name, []);
+          bumpsBySignal.get(b.name).push(rect);
+        }
+      }
+      canvas.requestRenderAll();
+    }
+
+    // The signal a pad cell carries (no spacers or tags).
+    const padSignal = cell => cell && cell.cellData && cellKind(cell.cellData.name) === 'pad' ? displayName(cell.cellData.name) : null;
+
+    // Checks that need both the pads and the bumps.
+    function renderBumpChecks() {
+      const sum = document.getElementById('bumpSummary'), box = document.getElementById('bumpMessages');
+      if (!bumpMap) return;
+      // Same table as the IO Router's Bumps section
+      const rows = [['signal', 'Signal'], ['vdd', 'VDD'], ['vddio', 'VDDIO'], ['vss', 'VSS'], ['nc', 'No connect']];
+      const n = (net, on) => bumpMap.bumps.filter(b => (net === null || b.net === net) && b.on_die === on).length;
+      document.getElementById('bumpTable').innerHTML = rows.map(([net, label]) =>
+        `<tr><td>${label}</td><td class="num">${n(net, true)}</td><td class="num">${n(net, false)}</td></tr>`).join('') +
+        `<tr><td><strong>Total</strong></td><td class="num"><strong>${n(null, true)}</strong></td><td class="num"><strong>${n(null, false)}</strong></td></tr>`;
+      sum.innerHTML = '';
+      const msgs = [];
+      const padSignals = new Map();   // signal -> side
+      for (const side of SIDES) for (const c of sortedEdgeCells(side)) { const n = padSignal(c); if (n) padSignals.set(n, side); }
+      const bumpSignals = new Set(bumpMap.bumps.filter(b => b.net === 'signal').map(b => b.name));
+      const noPad = [...bumpSignals].filter(n => !padSignals.has(n));
+      const noBump = [...padSignals.keys()].filter(n => !bumpSignals.has(n));
+      const offDie = bumpMap.bumps.filter(b => b.net === 'signal' && !b.on_die).map(b => b.name);
+      if (noPad.length) msgs.push(['warn', `No pad: ${noPad.slice(0, 6).join(', ')}${noPad.length > 6 ? ` +${noPad.length - 6}` : ''}`]);
+      if (noBump.length) msgs.push(['warn', `No bump: ${noBump.slice(0, 6).join(', ')}${noBump.length > 6 ? ` +${noBump.length - 6}` : ''}`]);
+      if (offDie.length) msgs.push(['bad', `Off die: ${offDie.join(', ')}`]);
+      box.innerHTML = msgs.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
+    }
+
+    // Rats nest: one line per signal pad and its bump. "Hidden" shows only the hovered one.
+    const RATS_COLOR = '#00f0ff';   // same neon cyan as the IO Router
+    let ratLines = [];              // fabric.Line objects, each with .padObj, .bumpObj, .sig
+    let ratHover = null;            // the signal whose line is hovered
+    let linkCells = [];             // the pad(s) and bump(s) outlined for the hover
+
+    function buildRats() {
+      ratLines.forEach(l => canvas.remove(l)); ratLines = [];
+      if (!bumpMap) return;
+      for (const p of canvas.getObjects()) {
+        const sig = padSignal(p);
+        if (!sig) continue;
+        for (const r of bumpsBySignal.get(sig) || []) {
+          // zero-length dashes + round caps = dots
+          const l = new fabric.Line([p.left, p.top, r.left, r.top], { stroke: RATS_COLOR, strokeWidth: 1.6, strokeDashArray: [0, 3.2],
+                                                                     strokeLineCap: 'round', selectable: false, evented: false });
+          l.padObj = p; l.bumpObj = r; l.sig = sig; l.isRats = true;
+          canvas.add(l); ratLines.push(l);
+        }
+      }
+      updateRats();
+    }
+
+    function updateRats() {
+      const all = document.getElementById('ratsMode').checked;
+      for (const l of ratLines) {
+        const on = l.sig === ratHover;
+        l.set({ visible: all || on, opacity: !ratHover || on ? 1 : 0.12, strokeWidth: on ? 2.2 : 1.6 });
+        if (on && canvas.bringToFront) canvas.bringToFront(l);   // on top of the others
+      }
+      canvas.requestRenderAll();
+    }
+
+    // Move each line's ends to where its cell and bump are now (while dragging either).
+    function followLinks() {
+      for (const l of ratLines) {
+        const m = l.padObj.group ? l.padObj.calcTransformMatrix() : null;   // inside a multi-selection
+        l.set({ x1: m ? m[4] : l.padObj.left, y1: m ? m[5] : l.padObj.top, x2: l.bumpObj.left, y2: l.bumpObj.top });
+        l.setCoords();
+      }
+    }
+
+    function clearLink() {
+      linkCells.forEach(o => { if (o.bumpData) o.set({ stroke: o.bumpData.net === 'nc' ? BUMP_COLORS.nc : '#000000', strokeWidth: 0.5 });
+                               else { setOutline(o, false); setBold(o, false); } });
+      linkCells = [];
+      if (ratHover !== null) { ratHover = null; updateRats(); }
+    }
+    function showLink(target) {
+      if (dragStart || !bumpMap) return;
+      let pads = [], bumpRects = [], sig = null;
+      if (target.bumpData && target.bumpData.net === 'signal') {
+        sig = target.bumpData.name;
+        bumpRects = [target];
+        pads = canvas.getObjects().filter(o => padSignal(o) === sig);
+      } else if (padSignal(target)) {
+        sig = padSignal(target);
+        pads = [target];
+        bumpRects = bumpsBySignal.get(sig) || [];
+      } else return;
+      for (const r of bumpRects) { r.set({ stroke: '#ffffff', strokeWidth: 1.2 }); linkCells.push(r); }
+      for (const p of pads) { setOutline(p, true); setBold(p, true); linkCells.push(p); }
+      ratHover = sig;
+      updateRats();
+    }
+    canvas.on('mouse:over', e => { if (dragStart || bumpDrag) return; if (e.target) { clearLink(); showLink(e.target); } });
+    canvas.on('mouse:out', () => { if (dragStart || bumpDrag) return; clearLink(); canvas.requestRenderAll(); });
+    canvas.on('mouse:over', e => { if (e.target && e.target.cellData) { hoverPad = e.target; updateLabelVisibility(); canvas.requestRenderAll(); } });
+    canvas.on('mouse:out', () => { if (hoverPad) { hoverPad = null; updateLabelVisibility(); canvas.requestRenderAll(); } });
+
+    function drawChipLayout() {
+      const dieLeft = chipConfig.cx - chipConfig.dieWidth / 2;
+      const dieTop = chipConfig.cy - chipConfig.dieHeight / 2;
+
+      canvas.getObjects().filter(o => o.isChipLayout).forEach(o => canvas.remove(o));   // redrawn when the die is resized
+
+      const dieRect = new fabric.Rect({
+        left: dieLeft,
+        top: dieTop,
+        width: chipConfig.dieWidth,
+        height: chipConfig.dieHeight,
+        fill: '#0c0d0f',
+        stroke: '#3a3d43',
+        strokeWidth: 2,
+        selectable: false,
+        evented: false
+      });
+      dieRect.isChipLayout = true;
+      canvas.add(dieRect);
+      canvas.sendToBack(dieRect);
+
+      // Corner cells, cyan like the viewer. The bottom two only show when the bottom edge has cells.
+      const cs = CELL_DEPTH, dieBottomY = dieTop + chipConfig.dieHeight - 2 - cs;
+      [[dieLeft + 2, dieTop + 2, false], [dieLeft + chipConfig.dieWidth - 2 - cs, dieTop + 2, false],
+       [dieLeft + 2, dieBottomY, true], [dieLeft + chipConfig.dieWidth - 2 - cs, dieBottomY, true]].forEach(([x, y, bottom]) => {
+        const corner = new fabric.Rect({ left: x, top: y, width: cs, height: cs, fill: CELL_COLORS.corner,
+                                         stroke: '#000000', strokeWidth: 1, selectable: false, evented: false });
+        corner.isChipLayout = true;
+        corner.isBottomCorner = bottom;
+        if (bottom) corner.set({ visible: hasBottomCells() });
+        canvas.add(corner);
+      });
+
+    }
+
+    function applyQuickTag(tagVal) {
+      if (tagVal) {
+        document.getElementById('cellName').value = tagVal;
+      }
+    }
+
+    // Same colours as io_router.html
+    const CELL_COLORS = {
+      pad: '#3b82f6', vdd: '#ef4444', vddio: '#f59e0b', poc: '#a855f7',
+      rte: '#10b981', cut: '#94a3b8', corner: '#22d3ee', other: '#f472b6', space: '#64748b'
+    };
+    const CELL_LEGEND = [['pad', 'Signal pad'], ['vdd', 'VDD clamp'], ['vddio', 'VDDIO clamp'], ['poc', 'POC'],
+                         ['rte', 'RTE'], ['cut', 'Cut'], ['corner', 'Corner'], ['space', 'Spacer'], ['other', 'Unknown tag']];
+    const CELL_TAGS = { '<vdd>': 'vdd', '<vddio>': 'vddio', '<poc>': 'poc', '<rte>': 'rte', '<cut>': 'cut',
+                        '<space>': 'space', '<smspace>': 'space' };
+    const isSpacer = name => SPACE_TAGS.includes(String(name).trim());
+
+    // An entry is "<space>signal", "<vdd>", ...: split off its spacing tag. io_ring.py reads the
+    // tag anywhere in the entry ("signal<space>" works the same), so look for it anywhere.
+    function splitEntry(name) {
+      let gap = '', rest = name.trim();
+      for (const t of SPACE_TAGS) if (rest.includes(t)) { gap = t; rest = rest.replace(t, '').trim(); }
+      return { gap, rest };
+    }
+
+    function cellKind(name) {
+      const { gap, rest } = splitEntry(name);
+      if (gap && !rest) return 'space';   // a spacer cell of its own
+      const n = rest.toLowerCase();
+      if (n in CELL_TAGS) return CELL_TAGS[n];
+      if (n.includes('<')) return 'other';
+      return 'pad';
+    }
+
+    // What the cell shows: the signal or the tag (spacers are cells of their own).
+    function displayName(name) {
+      return splitEntry(name).rest || name.trim();
+    }
+
+    // io_ring.py's list writes a spacer as a prefix of the entry after it ("<space>sig").
+    // On the canvas a spacer is its own cell, so split on load and merge back on save.
+    function splitSpacers(items) {
+      const out = [];
+      for (const item of items) {
+        const { gap, rest } = splitEntry(String(item));
+        if (gap) out.push(gap);
+        if (rest) out.push(rest);
+      }
+      return out;
+    }
+
+    // Canvas order -> list entries. Returns { entries, problems }.
+    function mergeSpacers(names, side) {
+      const entries = [], problems = [];
+      let pending = '';
+      names.forEach((name, i) => {
+        if (isSpacer(name)) {
+          if (pending) problems.push(`${side}: two spacers in a row (slot ${i}); io_ring.py uses one gap per cell`);
+          pending = name.trim();
+        } else {
+          entries.push(pending + name);
+          pending = '';
+        }
+      });
+      if (pending) problems.push(`${side}: a spacer at the end of the edge has no cell after it`);
+      return { entries, problems };
+    }
+
+    function getCellColor(name) {
+      return CELL_COLORS[cellKind(name)];
+    }
+
+    function renderLegend() {
+      document.getElementById('legend').innerHTML = CELL_LEGEND.map(([k, label]) =>
+        `<span><span class="swatch" style="background:${CELL_COLORS[k]}"></span>${label}</span>`).join('');
+    }
+
+    // Clamps are cells in the list like any other, so each can be dragged, added or deleted. These
+    // two intervals only lay out a fresh set when Place (or Generate from bumps) is pressed.
+    const CLAMP_LABEL = { vdd: 'VDD', vddio: 'VDDIO' };
+
+    // the project YAML (with its Hammer configs and Hammer plugin) as last loaded: where the clamp
+    // intervals and Generate from bumps' edges come from. Set by loadSettings.
+    var designCfg = null;
+
+    // The clamp interval for a kind ("vdd" / "vddio"): io-planner.io.clamps.<kind>_every in Planner
+    // settings, else the Hammer plugin's io-planner.io.clamp_interval, else 6. null if it isn't a whole
+    // number of pads (0 = no clamps between pads).
+    function clampEvery(kind) {
+      const set = designCfg ? configGet(designCfg, 'io-planner.io.clamps') : null;
+      let n = set && typeof set === 'object' ? set[kind + '_every'] : undefined;
+      if (n === undefined || n === null) n = designCfg ? configGet(designCfg, 'io-planner.io.clamp_interval') : undefined;
+      if (n === undefined || n === null) n = 6;
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    }
+
+    // The edges Generate from bumps puts pads on: io-planner.io.generate.edges, else left, top, right.
+    function generateEdges() {
+      const g = designCfg ? configGet(designCfg, 'io-planner.io.generate') : null;
+      return g && Array.isArray(g.edges) && g.edges.length ? g.edges.map(String) : ['left', 'top', 'right'];
+    }
+
+    // Pads before the first clamp. VDDIO starts half an interval in, so that with equal
+    // intervals the two alternate instead of landing side by side.
+    const firstClamp = (kind, every) => kind === 'vddio' ? Math.max(1, Math.floor(every / 2)) : every;
+
+    function clampSummary() {
+      return ['vdd', 'vddio'].map(kind => {
+        const n = clampEvery(kind), a = firstClamp(kind, n);
+        return n === null ? `${CLAMP_LABEL[kind]}: enter a whole number, 0 to 99.`
+             : n === 0 ? `No ${CLAMP_LABEL[kind]} clamps between pads.`
+             : `${CLAMP_LABEL[kind]} after pad ${a}, ${a + n}, ${a + 2 * n}…`;
+      }).join(' ');
+    }
+
+    // One edge's cells with its `kind` clamps laid out again, one every `every` pads (0 = none).
+    // Only clamps between the first and last pad change. RTE counts as a pad, as it does in
+    // io_ring.py, and POC as a VDDIO clamp, since it is one.
+    function spreadClamps(names, kind, every) {
+      const isPad = n => ['pad', 'rte'].includes(cellKind(n));
+      const first = names.findIndex(isPad), last = names.length - 1 - [...names].reverse().findIndex(isPad);
+      if (first < 0) return [...names];
+      const kept = [];
+      names.forEach((name, i) => {
+        if (i > first && i < last && cellKind(name) === kind) {
+          if (isSpacer(kept[kept.length - 1])) kept.pop();   // the gap in front of a clamp goes with it
+        } else kept.push(name);
+      });
+      const out = [], end = kept.length - 1 - [...kept].reverse().findIndex(isPad);
+      let left = firstClamp(kind, every);   // pads to go before the next clamp
+      kept.forEach((name, i) => {
+        out.push(name);
+        if (kind === 'vddio' && cellKind(name) === 'poc') left = every;
+        if (!every || i >= end || !isPad(name) || --left > 0) return;
+        left = every;
+        const next = kept.slice(i + 1).find(n => !isSpacer(n));
+        if (!(kind === 'vddio' && cellKind(next) === 'poc')) out.push(`<${kind}>`);
+      });
+      return out;
+    }
+
+    function placeClamps() {
+      const every = { vdd: clampEvery('vdd'), vddio: clampEvery('vddio') };
+      if (every.vdd === null || every.vddio === null) {
+        showBuild('bad', 'No clamps placed: the clamp intervals in Planner settings must be whole numbers of pads (0 = none).');
+        return;
+      }
+      clearLink();
+      setEdges(Object.fromEntries(SIDES.map(side =>
+        [side, spreadClamps(spreadClamps(getEdgeOrder(side), 'vdd', every.vdd), 'vddio', every.vddio)])));
+    }
+
+    function esc(t) {
+      return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+
+
+
+    function getEdgeOrder(side) {
+      return sortedEdgeCells(side).map(c => c.cellData.name);
+    }
+
+    // Cells of one edge in io_ring.py order: top left -> right, left/right bottom -> top.
+    function sortedEdgeCells(side, cells) {
+      const edgeCells = (cells || canvas.getObjects()).filter(o => o.cellData && o.cellData.side === side);
+      if (isVerticalSide(side)) edgeCells.sort((a, b) => b.top - a.top);
+      else edgeCells.sort((a, b) => a.left - b.left);
+      return edgeCells;
+    }
+
+
+
+
+
+
+
+
+
+    function addIOCell() {
+      const name = (document.getElementById('cellName').value.trim() || 'pad_gpio');
+      const side = document.getElementById('cellSide').value;
+
+      createAndAddGroup(name, side);
+      autoIncrementSignalName();
+      relayoutAllEdges();
+    }
+
+    // Create Cell & Appends to Edge Sequence
+    function createAndAddGroup(name, side) {
+      const dieLeft = chipConfig.cx - chipConfig.dieWidth / 2;
+      const dieTop = chipConfig.cy - chipConfig.dieHeight / 2;
+
+      let initialX, initialY;
+
+      if (!isVerticalSide(side)) {
+        initialX = dieLeft + chipConfig.dieWidth + 999;
+        initialY = dieTop + 20;
+      } else {
+        initialX = (side === 'left') ? (dieLeft + 20) : (dieLeft + chipConfig.dieWidth - 20);
+        initialY = dieTop - 999;
+      }
+
+      const rect = new fabric.Rect({
+        width: DEFAULT_CELL_SPAN,
+        height: CELL_DEPTH,
+        fill: getCellColor(name),
+        stroke: '#000000',
+        strokeWidth: 1,
+        originX: 'center',
+        originY: 'center'
+      });
+
+      if (cellKind(name) === 'space') {   // a gap, not a cell: outline only
+        rect.set({ fill: 'rgba(100, 116, 139, 0.12)', stroke: '#64748b', strokeDashArray: [3, 2] });
+      }
+
+      const label = new fabric.Text(formatCanvasLabel(displayName(name), 8), {
+        fontFamily: CANVAS_FONT,
+        fontSize: 8,
+        fill: cellKind(name) === 'cut' ? '#000000' : '#f8fafc',
+        fontWeight: '600',
+        originX: 'center',
+        originY: 'center'
+      });
+
+      const group = new fabric.Group([rect, label], {
+        left: initialX,
+        top: initialY,
+        originX: 'center',
+        originY: 'center',
+        objectCaching: false,          // stays crisp at any zoom level
+        hasControls: false,
+        lockRotation: true,
+        lockScalingX: true,
+        lockScalingY: true,
+        borderColor: '#f8fafc',
+        borderScaleFactor: 1.5
+      });
+
+      group.cellData = {
+        id: 'cell_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        name: name,
+        side: side
+      };
+
+      canvas.add(group);
+      canvas.setActiveObject(group);
+    }
+
+    function autoIncrementSignalName() {
+      const input = document.getElementById('cellName');
+      const val = input.value;
+      const match = val.match(/^(.*\[)(\d+)(\])$/);
+      if (match) {
+        const nextNum = parseInt(match[2], 10) - 1;
+        if (nextNum >= 0) input.value = `${match[1]}${nextNum}${match[3]}`;
+      } else {
+        const numMatch = val.match(/^(.*_)(\d+)$/);
+        if (numMatch) {
+          input.value = `${numMatch[1]}${parseInt(numMatch[2], 10) + 1}`;
+        }
+      }
+    }
+
+    function getNearestSide(x, y) {
+      const dieLeft = chipConfig.cx - chipConfig.dieWidth / 2;
+      const dieRight = chipConfig.cx + chipConfig.dieWidth / 2;
+      const dieTop = chipConfig.cy - chipConfig.dieHeight / 2;
+      const dieBottom = chipConfig.cy + chipConfig.dieHeight / 2;
+
+      const dLeft = Math.abs(x - dieLeft);
+      const dRight = Math.abs(x - dieRight);
+      const dTop = Math.abs(y - dieTop);
+      const dBottom = Math.abs(y - dieBottom);
+
+      const min = Math.min(dLeft, dRight, dTop, dBottom);
+      if (min === dLeft) return 'left';
+      if (min === dRight) return 'right';
+      if (min === dBottom) return 'bottom';
+      return 'top';
+    }
+
+    // Relayout & Resize Engine
+    function relayoutAllEdges(fromPreview) {
+      // Cells inside a multi-selection use group-relative coordinates, so release the
+      // selection while positions are rewritten, then restore it afterwards.
+      const prevSel = canvas.getActiveObjects().filter(o => o.cellData);
+      canvas.discardActiveObject();
+
+      const sides = SIDES;
+      const cells = canvas.getObjects().filter(o => o.cellData);
+      const outsideLabels = [];
+      if (!fromPreview) reuseInstNames();
+
+      const dieLeft = chipConfig.cx - chipConfig.dieWidth / 2;
+      const dieRight = chipConfig.cx + chipConfig.dieWidth / 2;
+      const dieTop = chipConfig.cy - chipConfig.dieHeight / 2;
+      const dieBottom = chipConfig.cy + chipConfig.dieHeight / 2;
+
+      sides.forEach(side => {
+        const edgeCells = sortedEdgeCells(side, cells.filter(c => c.cellData.side === side));
+        const count = edgeCells.length;
+
+        document.getElementById(`badge-${side}`).innerText =
+          `${side[0].toUpperCase()} ${edgeCells.filter(c => !isSpacer(c.cellData.name)).length}`;
+
+        if (count === 0) return;
+
+        const isHorizontal = !isVerticalSide(side);
+        const availableLength = isHorizontal ? edgeLimits.horizontal : edgeLimits.vertical;
+
+        // count + 1 gaps: one between each pair of cells, plus one at each end so the end
+        // cells sit the same distance from the corners as from their neighbours.
+        let cellSpan = DEFAULT_CELL_SPAN;
+        let spacing = GAP;
+        const requiredTotal = (count * DEFAULT_CELL_SPAN) + ((count + 1) * GAP);
+
+        if (requiredTotal > availableLength) {
+          cellSpan = Math.max(MIN_CELL_SPAN, (availableLength - ((count + 1) * spacing)) / count);
+          if (cellSpan <= MIN_CELL_SPAN) {
+            spacing = Math.max(0, (availableLength - (count * MIN_CELL_SPAN)) / (count + 1));
+          }
+        }
+
+        const totalSpan = (count * cellSpan) + ((count - 1) * spacing);
+        const startPos = isHorizontal
+          ? (dieLeft + chipConfig.padding + (availableLength - totalSpan) / 2)
+          : (dieTop + chipConfig.padding + (availableLength - totalSpan) / 2);
+
+        edgeCells.forEach((group, index) => {
+          // Top: first entry at the left. Left/right: first entry at the bottom.
+          const centerPos = isHorizontal
+            ? startPos + (index * (cellSpan + spacing)) + (cellSpan / 2)
+            : startPos + totalSpan - (index * (cellSpan + spacing)) - (cellSpan / 2);
+
+          let posX, posY, w, h;
+
+          if (side === 'top') {
+            posX = centerPos;
+            posY = dieTop + (CELL_DEPTH / 2) + 2;
+            w = cellSpan;
+            h = CELL_DEPTH;
+          } else if (side === 'bottom') {
+            posX = centerPos;
+            posY = dieBottom - (CELL_DEPTH / 2) - 2;
+            w = cellSpan;
+            h = CELL_DEPTH;
+          } else if (side === 'left') {
+            posX = dieLeft + (CELL_DEPTH / 2) + 2;
+            posY = centerPos;
+            w = CELL_DEPTH;
+            h = cellSpan;
+          } else if (side === 'right') {
+            posX = dieRight - (CELL_DEPTH / 2) - 2;
+            posY = centerPos;
+            w = CELL_DEPTH;
+            h = cellSpan;
+          }
+
+          group.set({ left: posX, top: posY, width: w, height: h });
+
+          const rect = group.item(0);
+          const label = group.item(1);
+
+          if (rect) {
+            rect.set({ width: w, height: h });
+          }
+
+          if (label) label.set({ visible: false });   // the name is drawn outside the die instead
+
+          group.setCoords();
+          outsideLabels.push({ side, name: group.cellData.name, x: posX, y: posY, span: cellSpan, cell: group });
+        });
+      });
+
+      // Signal names outside the die, like the viewer: left of the left edge, right of the
+      // right edge, reading upward above the top. Rebuilt on every layout pass.
+      canvas.getObjects().filter(o => o.isOutsideLabel).forEach(o => canvas.remove(o));
+      for (const l of outsideLabels) {
+        const fontSize = Math.max(3, Math.min(9, l.span * 0.8));
+        const kind = cellKind(l.name);
+        const common = { fontFamily: CANVAS_FONT, fontSize, fill: LABEL_COLORS[kind] || CELL_COLORS[kind],
+                         fontWeight: kind === 'pad' ? '500' : '700', selectable: false, evented: false, originY: 'center' };
+        let t;
+        if (l.side === 'left') {
+          t = new fabric.Text(displayName(l.name), { ...common, left: dieLeft - 4, top: l.y, originX: 'right' });
+        } else if (l.side === 'right') {
+          t = new fabric.Text(displayName(l.name), { ...common, left: dieRight + 4, top: l.y, originX: 'left' });
+        } else if (l.side === 'bottom') {   // reading upward, below the die
+          t = new fabric.Text(displayName(l.name), { ...common, left: l.x, top: dieBottom + 4, originX: 'right', angle: -90 });
+        } else {
+          t = new fabric.Text(displayName(l.name), { ...common, left: l.x, top: dieTop - 4, originX: 'left', angle: -90 });
+        }
+        t.isOutsideLabel = true;
+        t.baseWeight = t.fontWeight;
+        l.cell.cellData.labelObj = t;
+        canvas.add(t);
+      }
+      updateLabelVisibility();
+
+      // Restore whatever was selected before the layout pass
+      const stillThere = prevSel.filter(o => canvas.getObjects().includes(o));
+      if (stillThere.length === 1) {
+        canvas.setActiveObject(stillThere[0]);
+      } else if (stillThere.length > 1) {
+        canvas.setActiveObject(new fabric.ActiveSelection(stillThere, { canvas: canvas }));
+      }
+
+      // The bottom corners, and room for a bottom row of cells, come and go with the bottom edge.
+      canvas.getObjects().filter(o => o.isBottomCorner).forEach(o => o.set({ visible: hasBottomCells() }));
+      if (bumpMap && sizedForBottom !== hasBottomCells()) {
+        sizeDieForBumps();   // lays the edges out again for the new die
+        drawBumpMap();
+      }
+
+      buildRats();     // cells may have been added, removed or renamed; lines start at each cell's new place
+      canvas.renderAll();
+      updateTableAndOutput();
+      commitHistory();
+      if (!fromPreview) schedulePreview();
+      renderBumpChecks();
+    }
+
+    // ---------------------------------------------------------------
+    // Moving bumps: drop on another to swap, or on an empty spot to move. Save Bumps writes a
+    // new file (io-planner.bumps.edited_file); the original is never changed.
+    // ---------------------------------------------------------------
+    let bumpGrid = null;     // where drawBumpMap put the grid: { gx, gy, cw, ch, nx, ny }
+    let bumpDrag = null;     // while a bump is held: { rect, start, home, from, to, moved, mark }
+    let savedBumps = null;   // bump positions as last loaded or saved
+    const bumpPositions = () => bumpMap ? JSON.stringify(bumpMap.bumps.map(b => [b.x, b.y])) : null;
+    const scenePointer = opt => opt.absolutePointer || canvas.getPointer(opt.e);
+
+    function gridSlotAt(px, py) {   // canvas point -> { x: column, y: row } (row 1 at the bottom), or null
+      const g = bumpGrid;
+      if (!g) return null;
+      const c = Math.floor((px - g.gx) / g.cw), r = Math.floor((py - g.gy) / g.ch);
+      if (c < 0 || c >= g.nx || r < 0 || r >= g.ny) return null;
+      return { x: c + 1, y: g.ny - r };
+    }
+    function slotCenter(s) {
+      const g = bumpGrid;
+      return { left: g.gx + (s.x - 0.5) * g.cw, top: g.gy + (g.ny - s.y + 0.5) * g.ch };
+    }
+    // Lock power bumps: VDD, VSS and VDDIO bumps can't be dragged or swapped with. Remembered
+    // per browser; on by default.
+    const POWER_NETS = new Set(['vdd', 'vss', 'vddio']);
+    let lockPower = (() => { try { return localStorage.getItem('io-planner.lockPower') !== '0'; } catch (e) { return true; } })();
+    const isLocked = b => lockPower && POWER_NETS.has(b.net);
+    const lockedAt = s => bumpMap.bumps.some(b => b.x === s.x && b.y === s.y && isLocked(b));
+    function onLockPower() {
+      lockPower = document.getElementById('lockPower').checked;
+      try { localStorage.setItem('io-planner.lockPower', lockPower ? '1' : '0'); } catch (e) {}
+      for (const o of canvas.getObjects()) if (o.bumpData) o.hoverCursor = isLocked(o.bumpData) ? 'not-allowed' : 'grab';
+    }
+
+    function bumpOnDie(x, y) {   // same test as server.py: the bump's centre is on the die
+      const m = bumpMap, cx = m.first_x + (x - 1) * m.pitch_x, cy = m.first_y + (y - 1) * m.pitch_y;
+      return cx >= 0 && cx <= m.die_w && cy >= 0 && cy <= m.die_h;
+    }
+
+    canvas.on('mouse:down:before', opt => {
+      const t = opt.target;
+      if (!t || !t.bumpData || !bumpGrid || isPanning) return;
+      if (isLocked(t.bumpData)) return;   // power bumps stay put while they're locked
+      canvas.selection = false;   // no selection box while a bump is held
+      bumpDrag = { rect: t, start: scenePointer(opt), home: { left: t.left, top: t.top },
+                   from: { x: t.bumpData.x, y: t.bumpData.y }, to: null, moved: false, mark: null };
+    });
+
+    canvas.on('mouse:move', opt => {
+      const d = bumpDrag;
+      if (!d) return;
+      const p = scenePointer(opt), dx = p.x - d.start.x, dy = p.y - d.start.y;
+      if (!d.moved && Math.hypot(dx, dy) * canvas.getZoom() < 3) return;   // a click, not a drag (yet)
+      if (!d.moved) {
+        d.moved = true;
+        if (d.rect.labelObj) d.rect.labelObj.set({ fontWeight: '800' });   // like a picked-up cell
+        d.mark = new fabric.Rect({ width: bumpGrid.cw - 1, height: bumpGrid.ch - 1, originX: 'center', originY: 'center',
+                                   fill: 'rgba(0,0,0,0)', stroke: '#ffffff', strokeWidth: 1.2, visible: false,
+                                   selectable: false, evented: false });
+        d.mark.isBumpMap = true;
+        canvas.add(d.mark);
+      }
+      d.rect.set({ left: d.home.left + dx, top: d.home.top + dy }); d.rect.setCoords();
+      if (d.rect.labelObj) { d.rect.labelObj.set({ left: d.rect.left, top: d.rect.top }); d.rect.labelObj.setCoords(); }
+      followLinks();
+      const s = gridSlotAt(d.rect.left, d.rect.top);
+      d.to = s && (s.x !== d.from.x || s.y !== d.from.y) ? s : null;
+      if (d.to && lockedAt(d.to)) d.to = null;   // can't swap with a locked power bump
+      // Like dragging a cell: the bump it would swap with gets a white outline and a bold
+      // label; an empty spot gets a faint outline.
+      const occupant = d.to ? canvas.getObjects().find(o => o.bumpData && o !== d.rect && o.bumpData.x === d.to.x && o.bumpData.y === d.to.y) : null;
+      if (occupant !== d.target) { highlightBump(d.target, false); highlightBump(occupant, true); d.target = occupant; }
+      if (d.to && !occupant) d.mark.set({ ...slotCenter(d.to), visible: true }); else d.mark.set({ visible: false });
+      canvas.requestRenderAll();
+    });
+
+    // Called first by the canvas mouse:up handler; true if it was a bump being held.
+    // White outline and bold label on a bump (the swap target, or the one being dragged).
+    function highlightBump(o, on) {
+      if (!o) return;
+      if (on && o.__plain === undefined) o.__plain = { stroke: o.stroke, strokeWidth: o.strokeWidth };
+      if (on) o.set({ stroke: '#ffffff', strokeWidth: 1.2 });
+      else if (o.__plain) { o.set(o.__plain); o.__plain = undefined; }
+      if (o.labelObj) o.labelObj.set({ fontWeight: on ? '800' : 'normal' });
+    }
+
+    function finishBumpDrag(e) {
+      const d = bumpDrag;
+      if (!d) return false;
+      bumpDrag = null;
+      highlightBump(d.target, false);
+      if (d.rect.labelObj) d.rect.labelObj.set({ fontWeight: 'normal' });
+      canvas.selection = true;
+      if (d.mark) canvas.remove(d.mark);
+      if (!d.moved) return true;
+      if (d.to) {
+        moveBump(d.from, d.to);
+      } else {   // dropped off the grid or back on its own spot: put it back
+        d.rect.set(d.home); d.rect.setCoords();
+        if (d.rect.labelObj) { d.rect.labelObj.set(d.home); d.rect.labelObj.setCoords(); }
+        followLinks();
+        canvas.requestRenderAll();
+      }
+      return true;
+    }
+
+    // Move the bump at `from` to `to`; a bump already at `to` goes to `from` (a swap).
+    function moveBump(from, to) {
+      const at = s => bumpMap.bumps.find(b => b.x === s.x && b.y === s.y);
+      const a = at(from), other = at(to);
+      if (!a) return;
+      if (other) { other.x = from.x; other.y = from.y; other.on_die = bumpOnDie(other.x, other.y); }
+      a.x = to.x; a.y = to.y; a.on_die = bumpOnDie(a.x, a.y);
+      clearLink();
+      drawBumpMap();
+      buildRats();
+      renderBumpChecks();
+      commitHistory();
+      renderBumpStatus();
+      // keep the moved bump's line showing, as if it's still hovered
+      const moved = canvas.getObjects().find(o => o.bumpData && o.bumpData.x === to.x && o.bumpData.y === to.y);
+      if (moved) showLink(moved);
+    }
+
+    function renderBumpStatus() {
+      const el = document.getElementById('bumpStatus');
+      const save = document.getElementById('saveBumpsBtn'), revert = document.getElementById('revertBumpsBtn');
+      if (!bumpMap) { el.innerHTML = ''; save.disabled = revert.disabled = true; return; }
+      const dirty = bumpPositions() !== savedBumps;
+      const from = !bumpMap.bumps.length ? 'No bumps assigned. Load an IO manifest or Hammer bump assignments.'
+        : bumpMap.edited && !bumpMap.original ? `<span class="id">${esc(bumpMap.edited)}</span>`   // nothing underneath to compare with
+        : bumpMap.edited
+        ? `<span class="id">${esc(bumpMap.edited)}</span>, ${bumpMap.moved} moved from <span class="id">${esc(bumpMap.original)}</span>`
+        : `<span class="id">${esc(bumpMap.original)}</span>`;
+      el.innerHTML = from + (dirty ? ', <span class="dirty">unsaved moves</span>' : '');
+      save.disabled = !dirty;
+      revert.disabled = !dirty && !(bumpMap.edited && bumpMap.original);
+    }
+
+    function showBumpSave(cls, text) {
+      document.getElementById('bumpSaveMessages').innerHTML = text ? `<div class="msg ${cls}">${esc(text)}</div>` : '';
+    }
+
+    async function saveBumps() {
+      if (!bumpMap) return;
+      const btn = document.getElementById('saveBumpsBtn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const res = await fetch('/api/bumps/save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ bumps: bumpMap.bumps.map(b => ({ name: b.name, x: b.x, y: b.y })) }) });
+        const data = await res.json();
+        showBumpSave(data.ok ? '' : 'bad', data.ok ? '' : data.output.trim());
+        if (data.ok) {
+          await loadBumps();
+          try { plannerChannel.postMessage({ type: 'bumps-saved' }); } catch (e) {}
+        }
+      } catch (err) {
+        showBumpSave('bad', `Couldn't reach server.py (${err.message}).`);
+      }
+      btn.textContent = 'Save Bumps';
+      renderBumpStatus();
+    }
+
+    // Unsaved moves: drop them. Saved moves: delete the edited file and go back to the original.
+    async function revertBumps() {
+      if (!bumpMap) return;
+      if (bumpMap.edited && bumpMap.original) {
+        if (!window.confirm(`Delete ${bumpMap.edited} and go back to the bumps in ${bumpMap.original}?`)) return;
+        try {
+          const res = await fetch('/api/bumps/revert', { method: 'POST' });
+          const data = await res.json();
+          showBumpSave(data.ok ? '' : 'bad', data.ok ? '' : data.output.trim());
+          if (data.ok) try { plannerChannel.postMessage({ type: 'bumps-saved' }); } catch (e) {}
+        } catch (err) {
+          showBumpSave('bad', `Couldn't reach server.py (${err.message}).`);
+          return;
+        }
+      } else {
+        showBumpSave('', '');
+      }
+      clearLink();
+      await loadBumps();
+    }
+
+    // ---------------------------------------------------------------
+    // Dragging a cell: dropped on the middle of another, the two swap (white outline); on a
+    // seam between two (outer quarter, the gap, or with Shift), it's inserted there (cyan bar).
+    // ---------------------------------------------------------------
+    let dragStart = null;    // { obj, left, top, side } when a single cell is picked up
+    let dragTarget = null;   // the cell it would swap with, if any
+    let dragInsert = null;   // { side, x, y } of the seam it would be inserted at, if any
+    let insertBar = null;    // the cyan bar drawn there
+    const SWAP_ZONE = 0.5;   // the middle half of a cell swaps; its outer quarters insert
+
+    function setBold(cell, on) {
+      const t = cell && cell.cellData && cell.cellData.labelObj;
+      if (t) t.set({ fontWeight: on ? '800' : t.baseWeight });
+    }
+
+    function setOutline(cell, on) {
+      const r = cell && cell.item(0);
+      if (!r) return;
+      if (on) {
+        if (!cell.cellData.savedStroke) cell.cellData.savedStroke = { stroke: r.stroke, strokeWidth: r.strokeWidth, strokeDashArray: r.strokeDashArray };
+        r.set({ stroke: '#ffffff', strokeWidth: 2.5, strokeDashArray: null });
+      } else if (cell.cellData.savedStroke) {
+        r.set(cell.cellData.savedStroke);
+        cell.cellData.savedStroke = null;
+      }
+    }
+
+    // The cell whose box the dragged cell's centre is over (not itself).
+    function cellUnder(obj) {
+      const x = obj.left, y = obj.top;
+      let best = null, bestD = Infinity;
+      for (const c of canvas.getObjects()) {
+        if (!c.cellData || c === obj) continue;
+        const hw = c.width / 2 + 1, hh = c.height / 2 + 1;
+        if (Math.abs(x - c.left) <= hw && Math.abs(y - c.top) <= hh) {
+          const d = Math.hypot(x - c.left, y - c.top);
+          if (d < bestD) { best = c; bestD = d; }
+        }
+      }
+      return best;
+    }
+
+    function clearDragFeedback() {
+      if (dragTarget) { setOutline(dragTarget, false); setBold(dragTarget, false); }
+      if (dragStart) setBold(dragStart.obj, false);
+      dragTarget = null;
+      showInsert(null);
+    }
+
+    // Position along an edge (x on the top edge, y on the left/right) and half a cell's span.
+    const alongOf = (c, side) => isVerticalSide(side) ? c.top : c.left;
+    const halfSpan = (c, side) => (isVerticalSide(side) ? c.height : c.width) / 2;
+
+    // The seam on `side` next to cell t, toward larger (dir > 0) or smaller positions along
+    // the edge: halfway between t and the next cell that way (or just past t at an end).
+    function seamBeside(t, side, dir, obj) {
+      const a = alongOf(t, side), edgeT = a + dir * halfSpan(t, side);
+      let next = null;
+      for (const c of canvas.getObjects()) {
+        if (!c.cellData || c === obj || c === t || c.cellData.side !== side) continue;
+        const d = (alongOf(c, side) - a) * dir;
+        if (d > 0 && (!next || d < (alongOf(next, side) - a) * dir)) next = c;
+      }
+      const along = next ? (edgeT + alongOf(next, side) - dir * halfSpan(next, side)) / 2 : edgeT + dir * GAP;
+      return isVerticalSide(side) ? { side, x: t.left, y: along } : { side, x: along, y: t.top };
+    }
+
+    // Where a drop would go: { swap: cell } or { insert: seam } or {} (nowhere in particular).
+    function dropAt(obj, shift) {
+      const t = cellUnder(obj);
+      if (t) {
+        const side = t.cellData.side;
+        const f = (alongOf(obj, side) - alongOf(t, side)) / halfSpan(t, side);
+        if (!shift && Math.abs(f) <= SWAP_ZONE) return { swap: t };
+        return { insert: seamBeside(t, side, f >= 0 ? 1 : -1, obj) };
+      }
+      // In a gap between cells (or past the last one): the nearest cell on the nearest edge.
+      const side = getNearestSide(obj.left, obj.top);
+      let near = null, best = Infinity;
+      for (const c of canvas.getObjects()) {
+        if (!c.cellData || c === obj || c.cellData.side !== side) continue;
+        const d = Math.abs(alongOf(c, side) - alongOf(obj, side));
+        if (d < best) { near = c; best = d; }
+      }
+      if (!near || best > halfSpan(near, side) + DEFAULT_CELL_SPAN) return {};
+      return { insert: seamBeside(near, side, alongOf(obj, side) >= alongOf(near, side) ? 1 : -1, obj) };
+    }
+
+    function showInsert(seam) {
+      if (insertBar) { canvas.remove(insertBar); insertBar = null; }
+      dragInsert = seam;
+      if (!seam) return;
+      const v = isVerticalSide(seam.side), long = CELL_DEPTH + 12;
+      insertBar = new fabric.Rect({ left: seam.x, top: seam.y, originX: 'center', originY: 'center',
+                                    width: v ? long : 3, height: v ? 3 : long, fill: '#00e5f0',
+                                    selectable: false, evented: false });
+      insertBar.isInsertBar = true;
+      canvas.add(insertBar);
+    }
+
+    canvas.on('mouse:down', (e) => {
+      const o = e.target;
+      if (o && o.cellData && e.e && (e.e.ctrlKey || e.e.metaKey)) {   // cross-probe: show it in the IO Router
+        o.lockMovementX = o.lockMovementY = true;   // a probe, not a drag
+        probeHeld = o;
+        dragStart = null;
+        sendSelect(o, true);
+        return;
+      }
+      if (o && o.cellData) sendSelect(o, false);
+      if (o && o.cellData && padSignal(o) !== ratHover) { clearLink(); dragStart = null; showLink(o); }
+      dragStart = (o && o.cellData) ? { obj: o, left: o.left, top: o.top, side: o.cellData.side } : null;
+      if (dragStart) { setBold(o, true); canvas.requestRenderAll(); }
+    });
+
+    canvas.on('object:moving', (e) => {
+      const obj = e.target;
+      followLinks();   // the rats nest line follows the cell
+      if (!dragStart || obj !== dragStart.obj) return;   // multi-selection drags: no swap preview
+      const drop = dropAt(obj, e.e && e.e.shiftKey);       // Shift: always insert
+      const t = drop.swap || null;
+      if (t !== dragTarget) {
+        if (dragTarget) { setOutline(dragTarget, false); setBold(dragTarget, false); }
+        dragTarget = t;
+        if (t) { setOutline(t, true); setBold(t, true); }
+      }
+      const s = drop.insert || null;
+      if (!(s && dragInsert && s.side === dragInsert.side && Math.abs(s.x - dragInsert.x) < 1e-6 && Math.abs(s.y - dragInsert.y) < 1e-6))
+        showInsert(s);
+      canvas.requestRenderAll();
+    });
+
+    canvas.on('mouse:up', (e) => {
+      if (probeHeld) { probeHeld.lockMovementX = probeHeld.lockMovementY = false; probeHeld = null; return; }
+      if (finishBumpDrag(e)) return;
+      // a click without a drop that changes anything: just undo the highlight
+      if (dragStart && !dragTarget) { setBold(dragStart.obj, false); showInsert(null); canvas.requestRenderAll(); }
+      dragStart = null;   // (object:modified, which handles a drop, has already run)
+      clearLink();
+      if (e && e.target) showLink(e.target);   // the cell is in its new slot now
+      canvas.requestRenderAll();
+    });
+
+    canvas.on('object:modified', (e) => {
+      const obj = e.target;
+      if (!obj) return;
+
+      if (obj.type === 'activeSelection') {
+        // Dragging several cells at once: read each cell's absolute position, release the
+        // selection, assign each cell to its nearest edge, then re-layout and reselect.
+        const members = obj.getObjects().filter(o => o.cellData);
+        const positions = members.map(o => {
+          const m = o.calcTransformMatrix();
+          return { o, x: m[4], y: m[5] };
+        });
+        canvas.discardActiveObject();
+        positions.forEach(({ o, x, y }) => {
+          o.set({ left: x, top: y });
+          o.setCoords();
+          o.cellData.side = getNearestSide(x, y);
+        });
+        relayoutAllEdges();
+        if (members.length > 1) {
+          canvas.setActiveObject(new fabric.ActiveSelection(members, { canvas: canvas }));
+          canvas.requestRenderAll();
+        }
+        return;
+      }
+
+      if (obj.cellData && dragStart && obj === dragStart.obj && dragTarget) {
+        // Swap: the dragged cell takes the target's place, the target takes the dragged one's.
+        const t = dragTarget;
+        const tPos = { left: t.left, top: t.top, side: t.cellData.side };
+        clearDragFeedback();
+        obj.set({ left: tPos.left, top: tPos.top }); obj.cellData.side = tPos.side; obj.setCoords();
+        t.set({ left: dragStart.left, top: dragStart.top }); t.cellData.side = dragStart.side; t.setCoords();
+        dragStart = null;
+        relayoutAllEdges();
+        return;
+      }
+      const seam = dragStart && obj === dragStart.obj ? dragInsert : null;
+      clearDragFeedback();
+      dragStart = null;
+
+      if (obj.cellData && seam) {
+        // Insert: the cell sits on the seam, so the edge's order puts it between the two.
+        obj.set({ left: seam.x, top: seam.y }); obj.cellData.side = seam.side; obj.setCoords();
+        relayoutAllEdges();
+      } else if (obj.cellData) {
+        obj.cellData.side = getNearestSide(obj.left, obj.top);
+        relayoutAllEdges();
+      }
+    });
+
+    // ---------------------------------------------------------------
+    // Cross-probing with the IO Router: a selection here selects there too; Ctrl/Cmd+click or
+    // "Show in Router" switches tabs and centres it. Pads go by signal, other cells by the
+    // instance name from the preview (vddio_7, ...).
+    // ---------------------------------------------------------------
+    let probeHeld = null;    // the cell under a Ctrl+click, held still until the button comes up
+    const embedded = window.parent !== window;
+
+    function probeId(cell) {
+      const pad = cellKind(cell.cellData.name) === 'pad';
+      return { signal: pad ? displayName(cell.cellData.name) : null, inst: cell.cellData.inst || null,
+               label: pad ? displayName(cell.cellData.name) : (cell.cellData.inst || displayName(cell.cellData.name)) };
+    }
+
+    function sendSelect(cell, probe) {
+      if (!embedded || !cell || !cell.cellData) return;
+      window.parent.postMessage({ ioPlanner: 'select', from: 'planner', probe, ...probeId(cell) }, '*');
+    }
+
+    function showInRouter() {
+      const sel = canvas.getActiveObjects().filter(o => o.cellData);
+      if (sel.length === 1) sendSelect(sel[0], true);
+    }
+
+    function centreOn(o) {
+      const z = canvas.getZoom(), vpt = canvas.viewportTransform.slice();
+      vpt[4] = canvas.getWidth() / 2 - o.left * z;
+      vpt[5] = canvas.getHeight() / 2 - o.top * z;
+      canvas.setViewportTransform(vpt);
+      autoFit = false;
+    }
+
+    // A cell named by the IO Router: by signal or by instance.
+    function cellFor(d) {
+      const cells = canvas.getObjects().filter(o => o.cellData);
+      if (d.signal) {
+        const c = cells.find(o => cellKind(o.cellData.name) === 'pad' && displayName(o.cellData.name) === d.signal);
+        if (c) return { cell: c };
+      }
+      if (d.inst) {
+        const c = cells.find(o => o.cellData.inst === d.inst);
+        if (c) return { cell: c };
+      }
+      return null;
+    }
+
+    window.addEventListener('message', e => {
+      const d = e.data;
+      if (!d || d.ioPlanner !== 'select' || d.from === 'planner') return;
+      const hit = cellFor(d);
+      const box = document.getElementById('previewMessages');
+      if (!hit) {
+        if (d.probe && box) box.innerHTML = `<div class="msg warn">${esc(d.label || d.inst || d.signal || 'That cell')} isn't on the canvas (unsaved edits, or a corner or filler)</div>`;
+        return;
+      }
+      canvas.discardActiveObject();
+      canvas.setActiveObject(hit.cell);
+      if (d.probe) centreOn(hit.cell);
+      clearLink(); showLink(hit.cell);
+      updateProbeButton();
+      canvas.requestRenderAll();
+    });
+
+    if (!embedded) document.getElementById('probeBtn').style.display = 'none';
+    function updateProbeButton() {
+      const b = document.getElementById('probeBtn');
+      if (b) b.disabled = canvas.getActiveObjects().filter(o => o.cellData).length !== 1;
+    }
+    canvas.on('selection:created', updateProbeButton);
+    canvas.on('selection:updated', updateProbeButton);
+    canvas.on('selection:cleared', updateProbeButton);
+
+    // The lists io_ring.py reads (spacers merged back onto the entry after them).
+    function currentEdges() {
+      const e = {};
+      SIDES.forEach(side => { e[side] = mergeSpacers(getEdgeOrder(side), side).entries; });
+      return e;
+    }
+
+    function listProblems() {
+      return SIDES.flatMap(side => mergeSpacers(getEdgeOrder(side), side).problems);
+    }
+
+    // Refresh the saved / unsaved status
+    function updateTableAndOutput() {
+      renderStatus();
+    }
+
+    // Replace every cell on the canvas with these lists
+    function setEdges(edges) {
+      canvas.discardActiveObject();
+      canvas.getObjects().filter(o => o.cellData).forEach(c => canvas.remove(c));
+      SIDES.forEach(side => splitSpacers(edges[side] || []).forEach(name => createAndAddGroup(name, side)));
+      canvas.discardActiveObject();
+      relayoutAllEdges();
+    }
+
+    // --------------------------------------------------------------
+    // Link to the ring: load / save padring.yml through server.py
+    // --------------------------------------------------------------
+    let savedState = null;        // snapshot of the lists as they are on disk
+    let ringSource = '';          // where they came from
+    let canSave = false;          // server.py with the API is running
+
+    // Generating also lays out the clamps, so it needs both intervals.
+    const canGenerate = () => canSave && clampEvery('vdd') !== null && clampEvery('vddio') !== null;
+
+    function renderStatus() {
+      const el = document.getElementById('ringStatus');
+      if (!el) return;
+      const dirty = savedState !== null && snapshotState() !== savedState;
+      el.innerHTML = !canSave ? '<span class="dirty">Read-only: the server isn\'t running</span>'
+                  : dirty ? '<span class="dirty">Unsaved changes</span>' : 'Saved and built';
+      document.getElementById('buildBtn').disabled = !canSave;
+      document.getElementById('genPadringBtn').disabled = !canGenerate();
+    }
+
+    function showBuild(cls, text) {
+      document.getElementById('buildMessages').innerHTML = text ? `<div class="msg ${cls}">${esc(text)}</div>` : '';
+    }
+
+    async function loadFromServer(ask) {
+      if (ask && savedState !== null && snapshotState() !== savedState &&
+          !window.confirm('Throw away the unsaved changes and reload the ring from disk?')) return;
+      let edges = null, refused = '';
+      try {
+        const res = await fetch('/api/padring', { cache: 'no-store' });
+        const data = await res.json();
+        if (!data.ok) refused = data.output || 'server error';
+        if (!data.ok) throw new Error(data.output || 'server error');
+        edges = data.edges; ringSource = data.source; canSave = true;
+        document.getElementById('padringName').textContent = data.file;
+      } catch (err) {
+        canSave = false;
+        ringSource = '';
+        showBuild('bad', refused ? `Couldn't load the IO ring: ${refused}` : 'Server not reachable: start python3 server.py --project project.yml and reload');
+        renderStatus();
+        return;
+      }
+      setEdges(edges);
+      savedState = snapshotState();
+      undoStack.length = 0; redoStack.length = 0; historyCurrent = savedState;
+      fitView();
+      showBuild('', '');
+      renderStatus();
+    }
+
+    // The preview asks io_ring.py to try the lists on the canvas: it reports problems (cells that
+    // don't fit, unknown tags) and the instance name of each cell (vddio_7, iocell_<signal>/iocell,
+    // ...), which is how the IO Router names the same cell, for cross-probing.
+    let previewFor = null;        // canvas snapshot the last preview was made for
+    let previewTimer = null;
+
+    // The result depends only on each entry's kind (pads go by signal, not instance), so an edit
+    // that keeps every edge's kinds, like swapping two pads, doesn't need to ask again.
+    let lastKinds = null;          // kind signature the last preview was made for
+    let lastInst = {};             // side -> [instance name per entry]
+
+    const entryCellsOf = side => sortedEdgeCells(side).filter(c => !isSpacer(c.cellData.name));
+    function kindSignature() {
+      return SIDES.map(side => sortedEdgeCells(side).map(c => cellKind(c.cellData.name)).join(',')).join('|');
+    }
+
+    function reuseInstNames() {
+      if (lastKinds === null || kindSignature() !== lastKinds) return;
+      for (const side of SIDES)
+        entryCellsOf(side).forEach((cell, k) => {
+          if (cellKind(cell.cellData.name) !== 'pad') cell.cellData.inst = (lastInst[side] || [])[k] || null;
+        });
+      previewFor = snapshotState();
+    }
+
+    function schedulePreview() {
+      if (!canSave) return;
+      if (lastKinds !== null && kindSignature() === lastKinds && previewFor === snapshotState()) return;   // nothing to ask
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(runPreview, 120);
+    }
+
+    async function runPreview() {
+      const snap = snapshotState();
+      if (snap === previewFor) return;
+      const box = document.getElementById('previewMessages');
+      const problems = listProblems();
+      if (problems.length) {
+        previewFor = snap; lastKinds = null;
+        box.innerHTML = problems.map(p => `<div class="msg warn">${esc(p)}</div>`).join('');
+        return;
+      }
+      try {
+        const res = await fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                  body: JSON.stringify({ edges: currentEdges(), clamp_interval: 0 }) });
+        const data = await res.json();
+        if (snapshotState() !== snap) return;   // edited again meanwhile; a newer preview follows
+        previewFor = snap;
+        if (!data.ok) {
+          box.innerHTML = `<div class="msg bad">${esc('io_ring.py: ' + data.output.trim())}</div>`;
+          lastKinds = null;
+          return;
+        }
+        for (const side of SIDES) {
+          const inst = [];   // src = the entry's place in the list, the same as on the canvas (snap matched)
+          for (const c of data.edges[side] || []) if (!(c.src in inst)) inst[c.src] = c.name;
+          entryCellsOf(side).forEach((cell, k) => { cell.cellData.inst = inst[k] || null; });
+          lastInst[side] = inst;
+        }
+        box.innerHTML = '';
+        lastKinds = kindSignature();
+      } catch (err) {
+        box.innerHTML = `<div class="msg warn">Ring preview failed (${esc(err.message)})</div>`;
+      }
+    }
+
+    // Replace the padring with one made from the bump names and positions, then save and build it.
+    // It goes through the canvas like any other edit, so Undo brings the old padring back.
+    async function generatePadring(lead = '') {
+      if (!canSave || !bumpMap) return;
+      const file = document.getElementById('padringName').textContent;
+      const use = generateEdges();
+      const onEdges = use.length === 1 ? use[0] : use.slice(0, -1).join(', ') + ' and ' + use[use.length - 1];
+      if (!window.confirm(`${lead}Generate the IO ring from the bumps, with pads on the ${onEdges} ` +
+                          `edge${use.length > 1 ? 's' : ''} (set in Planner settings)?\n\nThis replaces everything in ${file}, including clamps and ` +
+                          `spacers placed by hand. ${clampSummary()} ` +
+                          'Undo (Ctrl+Z) brings the old IO ring back until you reload the page.')) return;
+      const btn = document.getElementById('genPadringBtn');
+      btn.disabled = true; btn.textContent = 'Generating…';
+      try {
+        const res = await fetch('/api/padring/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ bumps: bumpMap.bumps.map(b => ({ name: b.name, x: b.x, y: b.y })) }) });
+        const data = await res.json();
+        if (!data.ok) showBuild('bad', 'No IO ring generated: ' + data.output.trim());
+        else {
+          clearLink();
+          const every = { vdd: clampEvery('vdd') || 0, vddio: clampEvery('vddio') || 0 };
+          for (const side of SIDES)
+            for (const kind of ['vdd', 'vddio']) data.edges[side] = spreadClamps(splitSpacers(data.edges[side] || []), kind, every[kind]);
+          setEdges(data.edges);
+          if (await saveAndBuild()) showBuild('ok', `Generated ${file}: ${data.output.trim()}`);
+          else showBuild('bad', `${document.getElementById('buildMessages').textContent}\n\n${file} on disk is unchanged. The generated IO ring is ` +
+                                'only on this page: fix it and press Save and build, or undo.');
+        }
+      } catch (err) {
+        showBuild('bad', `Couldn't generate the IO ring (${err.message}).`);
+      }
+      btn.textContent = 'Generate from bumps';
+      renderStatus();
+    }
+
+    // Returns whether the padring was saved.
+    async function saveAndBuild() {
+      if (!canSave) return false;
+      let saved = false;
+      const problems = listProblems();
+      if (problems.length) { showBuild('bad', 'Not saved:\n' + problems.join('\n')); return false; }
+      const btn = document.getElementById('buildBtn');
+      btn.disabled = true; btn.textContent = 'Building…';
+      try {
+        const res = await fetch('/api/build', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ edges: currentEdges(), clamp_interval: 0 }) });
+        const data = await res.json();
+        if (data.ok) {
+          saved = true;
+          savedState = snapshotState();
+          ringSource = data.file;
+          showBuild('', '');
+          try { plannerChannel.postMessage({ type: 'ring-built' }); } catch (e) {}
+        } else {
+          showBuild('bad', 'Not saved: io_ring.py rejected it.\n' + data.output.trim());
+        }
+      } catch (err) {
+        showBuild('bad', `Couldn't reach server.py (${err.message}).`);
+      }
+      btn.textContent = 'Save and build';
+      renderStatus();
+      return saved;
+    }
+
+    // Switch to the viewer tab when this page is inside index.html; otherwise open the viewer.
+    function openViewer() {
+      try {
+        const tabs = window.parent !== window && window.parent.document.querySelectorAll('.tab');
+        if (tabs && typeof window.parent.switchView === 'function') {
+          window.parent.switchView('viewer', tabs[1]);
+          return;
+        }
+      } catch (e) {}
+      window.open('io_router.html', '_blank');
+    }
+
+    window.addEventListener('beforeunload', e => {
+      if (canSave && savedState !== null && snapshotState() !== savedState) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    // Deletes every selected cell (single or multi-selection)
+    function deleteSelected() {
+      const targets = canvas.getActiveObjects().filter(o => o.cellData);
+      if (!targets.length) return;
+      canvas.discardActiveObject();
+      targets.forEach(o => canvas.remove(o));
+      relayoutAllEdges();
+    }
+
+
+    // ---------------------------------------------------------------
+    // Planner settings: the tech plugin, IO ring, bump grid and bump assignments parts of
+    // the project YAML (the rest is in the IO Router). Same idea as the router's settings tab:
+    // the file's text is the master copy, and Save writes only the fields that changed into it,
+    // keeping its comments. server.py checks it with io_ring.py before replacing the file.
+    // ---------------------------------------------------------------
+    const CONFIG_FILE = '/api/config';
+    let sfFields = [];          // the form's fields, as built from the text last loaded
+    let sfText = null;          // the project YAML as last loaded (or saved)
+    let sfMerged = null;        // io-planner.yml over the Hammer configs it lists: shown when io-planner.yml has no value
+
+    function showSettingsMsg(cls, text) {
+      document.getElementById('settingsMessages').innerHTML = text ? `<div class="msg ${cls}">${esc(text)}</div>` : '';
+    }
+
+    async function loadSettings() {
+      let text;
+      try {
+        const res = await fetch(CONFIG_FILE, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+        text = (await res.text()).replace(/\r\n?/g, '\n');
+      } catch (err) {
+        showSettingsMsg('bad', `Couldn't read the project YAML (${err.message}). Start python server.py --project project.yml.`);
+        return;
+      }
+      let own;
+      try { own = jsyaml.load(text) || {}; }
+      catch (err) { showSettingsMsg('bad', `the project YAML isn't valid YAML (${err.message}); fix the file by hand.`); return; }
+      let configError = '';
+      try { sfMerged = await hammerSettings(); }
+      catch (e) { sfMerged = own; configError = e.message; }
+      sfText = text;
+      const box = document.getElementById('settingsForm');
+      box.innerHTML = '';
+      sfFields = [];
+      const cols = [];
+      for (const sec of floorplanSections(own, sfMerged)) {
+        const n = sec.column || 0;
+        while (cols.length <= n) {
+          const col = document.createElement('div');
+          col.className = 'sf-col';
+          box.appendChild(col);
+          cols.push(col);
+        }
+        const card = document.createElement('div');
+        card.className = 'sf-card';
+        card.innerHTML = `<h3>${esc(sec.title)}</h3>` + (sec.sub ? `<div class="sub">${esc(sec.sub)}</div>` : '');
+        for (const f of sec.fields) {
+          card.appendChild(initField(f, own));
+          if (f.hint) f.row.title = f.hint;   // help text as a tooltip, not on the page
+          sfFields.push(f);
+        }
+        cols[n].appendChild(card);
+      }
+      designCfg = sfMerged;
+      renderStatus();   // Generate from bumps needs the clamp intervals
+      showSettingsMsg(configError ? 'bad' : '', configError ? esc(configError) : '');
+      markSettingsDirty();
+    }
+
+    // A field with its value from io-planner.yml (or, if that has none, from the Hammer configs).
+    function initField(f, own) {
+      const mine = pathGet(own, f.path);
+      f.present = mine !== undefined;
+      f.orig = f.present ? mine : pathGet(sfMerged, f.path);
+      if (f.orig === undefined && f.default !== undefined) f.orig = f.default;   // what the tools use when it isn't set
+      return buildField(f, f.orig);
+    }
+
+    // buildField calls this when a field is edited (the shared settings_form.js contract)
+    function onSettingsInput(f, quiet) {
+      const r = readField(f);
+      f.row.classList.toggle('changed', fieldChanged(f, r));
+      if (f.input) f.input.classList.toggle('bad', !!r.error);
+      if (f.rows) f.rows.querySelectorAll('input').forEach(x => x.classList.toggle('bad', !!r.error));
+      f.row.title = r.error || f.hint || '';
+      if (!quiet) markSettingsDirty();
+    }
+
+    const fieldsDirty = list => list.some(f => fieldChanged(f, readField(f)));
+    const settingsDirty = () => fieldsDirty(sfFields);
+    function markSettingsDirty() {
+      document.getElementById('settingsStatus').innerHTML = settingsDirty() ? '<span class="dirty">Unsaved settings</span>' : '';
+    }
+
+    // Keep bump grid coordinates when saving new settings.
+    async function saveDrawer() {
+      if (sfText === null) return;
+      let text = sfText;
+      const errors = [];
+      for (const f of sfFields) {
+        const r = readField(f);
+        if (r.error) { errors.push(r.error); continue; }
+        if (!fieldChanged(f, r)) continue;
+        if (r.value === undefined) { if (YamlEdit.has(text, f.path)) text = YamlEdit.remove(text, f.path); }
+        else text = YamlEdit.set(text, f.path, r.value);
+      }
+      if (errors.length) { showSettingsMsg('bad', 'Not saved: ' + errors.join('; ')); return; }
+      if (text === sfText) { showSettingsMsg('', 'No changes to save.'); return; }
+      const btn = document.getElementById('saveSettingsBtn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const res = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+        const data = await res.json();
+        if (!data.ok) showSettingsMsg('bad', data.output.trim());
+        else {
+          await loadSettings();
+          showSettingsMsg('ok', 'Saved. Press Route in the IO Router to update the routes.');
+          clearLink();
+          await loadBumps();          // the grid, pitch or assignments may have changed
+          previewFor = null; lastKinds = null;   // the IO ring settings may change what fits, so check again
+          schedulePreview();
+          try { plannerChannel.postMessage({ type: 'ring-built' }); plannerChannel.postMessage({ type: 'config-saved' }); } catch (e) {}
+        }
+      } catch (err) {
+        showSettingsMsg('bad', `Couldn't reach server.py (${err.message}).`);
+      }
+      btn.textContent = 'Save';
+      btn.disabled = false;
+      markSettingsDirty();
+    }
+
+    // ---------------------------------------------------------------
+    // The settings drawer under the canvas. Its height and whether it's folded are remembered
+    // per browser (separately from the IO Router's drawer).
+    // ---------------------------------------------------------------
+    const drawer = document.getElementById('settingsDrawer');
+    function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function setDrawerOpen(open) {
+      drawer.classList.toggle('collapsed', !open);
+      storeSet('io-planner.fp.drawerOpen', open ? '1' : '0');
+    }
+    function openSettings() { setDrawerOpen(true); }
+    (function () {
+      const h = storeGet('io-planner.fp.drawerHeight');
+      if (h) drawer.style.height = h;
+      if (storeGet('io-planner.fp.drawerOpen') === '0') drawer.classList.add('collapsed');
+      document.getElementById('settingsTab').addEventListener('click', () => setDrawerOpen(drawer.classList.contains('collapsed')));
+      const grip = document.getElementById('drawerGrip');
+      grip.addEventListener('mousedown', e => {
+        e.preventDefault();
+        const startY = e.clientY, wasOpen = !drawer.classList.contains('collapsed');
+        const startH = wasOpen ? drawer.getBoundingClientRect().height : 0;
+        let moved = false;
+        drawer.classList.add('dragging');
+        const move = ev => {
+          const dy = ev.clientY - startY;
+          if (Math.abs(dy) > 3) moved = true;
+          if (!moved) return;
+          const want = startH - dy;
+          if (want < 110) { drawer.classList.add('collapsed'); return; }   // dragged down: fold away
+          drawer.classList.remove('collapsed');
+          drawer.style.height = Math.min(window.innerHeight * 0.85, want) + 'px';
+        };
+        const up = () => {
+          window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+          drawer.classList.remove('dragging');
+          if (!moved) { setDrawerOpen(!wasOpen); return; }               // a click: fold or unfold
+          if (!drawer.classList.contains('collapsed')) storeSet('io-planner.fp.drawerHeight', drawer.style.height);
+          else drawer.style.height = storeGet('io-planner.fp.drawerHeight') || (wasOpen ? startH + 'px' : '');   // unfold to the last real size
+          setDrawerOpen(!drawer.classList.contains('collapsed'));
+        };
+        window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+      });
+      // Ctrl/Cmd+S in the settings saves them
+      document.getElementById('settingsForm').addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDrawer(); }
+      });
+    })();
+
+    // The IO Router saved io-planner.yml: show its values here too, unless there are unsaved edits.
+    try {
+      plannerChannel.onmessage = e => {
+        if (e.data && e.data.type === 'config-saved' && sfText !== null && !settingsDirty()) loadSettings();
+      };
+    } catch (e) { /* old browser: use Reload */ }
+
+    renderLegend();
+    resizeCanvas();
+    drawChipLayout();
+    document.getElementById('lockPower').checked = lockPower;
+    document.getElementById('showNames').checked = showNames;
+    // The spacing tags this design uses (io-planner.io.spaces), so every one shows as a spacer.
+    async function loadSpaceTags() {
+      try {
+        const res = await fetch(CONFIG_FILE, { cache: 'no-store' });
+        const tags = Object.keys(configGet(jsyaml.load(await res.text()) || {}, 'io-planner.io.spaces') || {});
+        if (tags.length) SPACE_TAGS = tags;
+      } catch (e) { /* keep the defaults */ }
+    }
+    loadSpaceTags().then(() => loadFromServer(false)).then(loadBumps);
+    loadSettings();
+
+    // Once web fonts arrive, re-measure the cell labels so they render with the final font
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        fabric.util.clearFabricFontCache();
+        relayoutAllEdges();
+      });
+    }
+  </script>
+</body>
+</html>

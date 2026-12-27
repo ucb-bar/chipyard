@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hammer IO Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="io-planner.css">
+  <style>
+    body { flex-direction: column; }
+    .navbar { height: 38px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px; padding: 0 14px; background: var(--chrome); border-bottom: 1px solid var(--rule); }
+    .navbar .name { align-self: center; font-weight: 600; font-size: 15px; letter-spacing: 0.02em; margin-right: 14px; }
+    .tab { font: inherit; font-weight: 500; padding: 0 12px; border: none; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); cursor: pointer; }
+    .tab:hover { color: var(--ink); }
+    .tab.active { color: var(--ink); border-bottom-color: var(--accent); }
+    @media (max-width: 440px) {
+      .navbar { flex-wrap: wrap; height: auto; }
+      .navbar .name { flex-basis: 100%; padding-top: 8px; }
+      .tab { height: 36px; }
+    }
+    .app-container { position: relative; flex: 1; width: 100%; }
+    .app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: none; visibility: hidden; pointer-events: none; }
+    .app-frame.active { visibility: visible; pointer-events: auto; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <span class="name">Hammer IO Planner</span>
+    <button class="tab active" data-view="planner" onclick="switchView('planner', this)">IO Floorplanner</button>
+    <button class="tab" data-view="viewer" onclick="switchView('viewer', this)">IO Router</button>
+  </nav>
+  <main class="app-container">
+    <iframe id="planner" class="app-frame active" src="io_floorplanner.html"></iframe>
+    <iframe id="viewer" class="app-frame" src="io_router.html"></iframe>
+  </main>
+  <script>
+    function switchView(v, b) {
+      b = b || document.querySelector(`.tab[data-view="${v}"]`);
+      document.querySelectorAll('.app-frame').forEach(f => f.classList.remove('active'));
+      document.getElementById(v).classList.add('active');
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      b.classList.add('active');
+    }
+
+    // Cross-probing: a page that selects a cell tells the other one; a probe (Ctrl+click,
+    // "Show in ...") also brings the other page to the front.
+    window.addEventListener('message', e => {
+      const d = e.data;
+      if (!d || d.ioPlanner !== 'select') return;
+      const planner = document.getElementById('planner'), viewer = document.getElementById('viewer');
+      const other = e.source === planner.contentWindow ? viewer : e.source === viewer.contentWindow ? planner : null;
+      if (!other) return;
+      other.contentWindow.postMessage(d, '*');
+      if (d.probe) switchView(other.id);
+    });
+  </script>
+</body>
+</html>
