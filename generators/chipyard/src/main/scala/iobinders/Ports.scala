@@ -10,7 +10,7 @@ import testchipip.serdes.{TLSerdesser, SerialIO, SerialTLParams}
 import testchipip.spi.{SPIChipIO}
 import testchipip.cosim.{TraceOutputTop, SpikeCosimConfig}
 import testchipip.iceblk.{BlockDeviceIO, BlockDeviceConfig}
-import testchipip.tsi.{UARTTSIIO}
+import testchipip.tsi.{UARTTSIIO, SPITSIIO}
 import testchipip.ctc.{CTCBridgeIO}
 import icenet.{NICIOvonly, NICConfig}
 import org.chipsalliance.cde.config.{Parameters}
@@ -82,6 +82,9 @@ case class ChipIdPort      (val getIO: () => UInt)
 
 case class UARTTSIPort     (val getIO: () => UARTTSIIO)
     extends Port[UARTTSIIO]
+
+case class SPITSIPort      (val getIO: () => SPITSIIO)
+    extends Port[SPITSIIO]
 
 case class SuccessPort     (val getIO: () => Bool)
     extends Port[Bool]
