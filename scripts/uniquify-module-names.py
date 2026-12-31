@@ -431,6 +431,7 @@ def bfs_uniquify_modules(tree: Dict[str, Any],
   """Breadth-first pass to copy shared modules and update parent instantiations."""
   q = [(tree['instance_name'], tree['module_name'], tree['instances'], None)]
   updated_submodule = set()
+  copied_modules: Set[str] = set()
   existing_modules = verilog_module_filename.keys()
 
   while len(q) != 0:
@@ -469,17 +470,19 @@ def bfs_uniquify_modules(tree: Dict[str, Any],
     new_mod = mod
     if mod in common_fnames:
       try:
-        new_file = generate_copy(cur_file, MODEL_SFX)
+        new_mod = mod + "_" + MODEL_SFX
+        # A shared definition can be visited at several depths. Reuse its
+        # copy so later visits cannot overwrite child instantiation rewrites.
+        if mod not in copied_modules:
+          new_file = generate_copy(cur_file, MODEL_SFX)
+          verilog_module_filename[new_mod] = new_file
+          copied_modules.add(mod)
         if parent is not None and ((parent, mod) not in updated_submodule):
           parent_path = verilog_module_filename[parent]
           parent_file = parent_path if os.path.isabs(parent_path) else os.path.join(args.gcpath, parent_path)
           # Update the parent instantiation to reference the uniquified module name
           replace_module_instantiation(parent_file, mod, f"{mod}_{MODEL_SFX}")
           updated_submodule.add((parent, mod))
-
-        # add the uniquified module to the verilog_modul_filename dict
-        new_mod = mod + "_" + MODEL_SFX
-        verilog_module_filename[new_mod] = new_file
       except Exception as e:
         die(f"Failed to uniquify module '{mod}' from source '{cur_file}': {e}")
 
